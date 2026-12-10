@@ -1,0 +1,816 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Asistencia Presencial IPS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: herramienta de oficina — cabecera compacta, pestañas, calendario Lun–Vie con medidor de puestos por día */
+:root{
+  --bg:#F3F6FA; --surface:#FFFFFF; --surface-2:#EDF2F8; --ink:#12233A; --muted:#5A6A80; --line:#D8E0EA;
+  --accent:#0B5CAD; --accent-ink:#FFFFFF; --accent-soft:#E2EDF9;
+  --warn:#B3261E; --warn-soft:#FBE8E6; --ok:#1C7A45; --ok-soft:#E3F3EA; --hol:#8A5A00; --hol-soft:#FDF1D8;
+  --c0:#1f77b4; --c1:#d9731a; --c2:#2a9d4b; --c3:#c73a3a; --c4:#8a5cc2; --c5:#8c564b; --c6:#d45fa9; --c7:#6b7280; --c8:#a3a318; --c9:#17a2b8; --c10:#3949ab; --c11:#00897b;
+  --f-sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  --r:8px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0E1622; --surface:#152131; --surface-2:#1B2A3D; --ink:#E4ECF6; --muted:#93A4BA; --line:#2A3B52;
+  --accent:#5AA2EE; --accent-ink:#0B1624; --accent-soft:#1A3350;
+  --warn:#F2837A; --warn-soft:#3A1E1E; --ok:#6BD49A; --ok-soft:#173226; --hol:#F0C060; --hol-soft:#3A2E14; color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0E1622; --surface:#152131; --surface-2:#1B2A3D; --ink:#E4ECF6; --muted:#93A4BA; --line:#2A3B52;
+  --accent:#5AA2EE; --accent-ink:#0B1624; --accent-soft:#1A3350;
+  --warn:#F2837A; --warn-soft:#3A1E1E; --ok:#6BD49A; --ok-soft:#173226; --hol:#F0C060; --hol-soft:#3A2E14; color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-sans);font-size:14px;line-height:1.45}
+.app{max-width:1280px;margin:0 auto;padding-inline:16px;padding-block:20px 48px;display:flex;flex-direction:column;gap:16px}
+h1{font-size:1.6rem;margin:0;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:1.1rem;margin:0;font-weight:600}
+.sub{color:var(--muted);margin:2px 0 0}
+.head{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:flex-end}
+.badge{font-size:.75rem;padding:3px 8px;border-radius:99px;background:var(--surface-2);color:var(--muted);border:1px solid var(--line)}
+.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tab{appearance:none;border:0;background:none;color:var(--muted);font:inherit;font-weight:500;padding:10px 14px;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.tab[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+button{font:inherit}
+.btn{appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:7px 12px;border-radius:6px;cursor:pointer;font-weight:500}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.ghost{background:none}
+.btn.danger{color:var(--warn)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 9px;min-width:0}
+label{display:flex;flex-direction:column;gap:4px;font-weight:500;font-size:.85rem}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.toolbar .month{font-size:1.25rem;font-weight:600;min-width:10ch;text-transform:capitalize}
+.spacer{flex:1}
+.exportbar{justify-content:flex-end}
+label.inline{flex-direction:row;align-items:center;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--muted);font-size:.8rem}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:10px;height:10px;border-radius:2px;display:inline-block}
+
+/* Calendario */
+.cal{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.dow{font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;padding:0 4px}
+.day{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:8px;min-height:118px;display:flex;flex-direction:column;gap:6px;text-align:left;cursor:pointer;color:inherit;font:inherit;min-width:0}
+.day:hover{border-color:var(--accent)}
+.day.pad{visibility:hidden}
+.day.outp{opacity:.45;cursor:default}
+.day.today{box-shadow:inset 0 0 0 2px var(--accent)}
+.day.hol{background:var(--hol-soft)}
+.day.over{border-color:var(--warn);background:var(--warn-soft)}
+.dtop{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.dnum{font-weight:600}
+.dnum small{display:none;color:var(--muted);font-weight:500}
+.meter{display:flex;align-items:center;gap:6px;font-size:.75rem;color:var(--muted)}
+.seats{display:flex;gap:2px}
+.seat{width:8px;height:12px;border-radius:2px;background:var(--surface-2);border:1px solid var(--line)}
+.seat.on{background:var(--accent);border-color:var(--accent)}
+.day.over .seat.on{background:var(--warn);border-color:var(--warn)}
+.chips{display:flex;flex-direction:column;gap:3px;min-width:0}
+.chip{display:flex;align-items:center;gap:6px;font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+.chip.auto{color:var(--muted)}
+.chip.auto .dot{background:transparent!important;border:2px solid currentColor}
+.holtag{font-size:.75rem;color:var(--hol);font-weight:600}
+.overtag{font-size:.72rem;color:var(--warn);font-weight:600}
+@media (max-width:700px){
+  .cal{grid-template-columns:1fr}
+  .dow,.day.pad{display:none}
+  .day{min-height:0}
+  .dnum small{display:inline}
+  .chips{flex-direction:row;flex-wrap:wrap;gap:4px 10px}
+}
+
+/* Tarjetas / secciones */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.grid2{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:860px){.grid2{grid-template-columns:1fr}}
+.wd-pick{display:flex;gap:4px;flex-wrap:wrap}
+.wd-pick input{position:absolute;opacity:0;pointer-events:none}
+.wd-pick label{flex-direction:row}
+.wd-pick span{display:inline-block;min-width:44px;text-align:center;padding:6px 8px;border:1px solid var(--line);border-radius:6px;cursor:pointer;font-weight:500;font-size:.85rem;background:var(--surface)}
+.wd-pick input:checked + span{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.wd-pick.neg input:checked + span{background:var(--warn);color:var(--surface);border-color:var(--warn)}
+.wd-pick input:focus-visible + span{outline:2px solid var(--accent);outline-offset:2px}
+.hint{color:var(--muted);font-size:.8rem;margin:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.row > label{flex:1 1 120px}
+.dates{display:flex;flex-wrap:wrap;gap:6px}
+.dchip{display:inline-flex;align-items:center;gap:4px;font-size:.78rem;padding:2px 4px 2px 8px;border-radius:99px;background:var(--warn-soft);color:var(--warn)}
+.dchip button{border:0;background:none;color:inherit;cursor:pointer;padding:0 4px;font-size:.9rem}
+.plist{display:flex;flex-direction:column}
+.prow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.prow:last-child{border-bottom:0}
+.pname{font-weight:600}
+.pmeta{font-size:.8rem;color:var(--muted)}
+.pmeta b{color:var(--ink);font-weight:500}
+.empty{color:var(--muted);text-align:center;padding:24px 8px}
+
+/* Resumen */
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:.85rem}
+th,td{padding:6px 10px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}
+thead th{background:var(--accent);color:var(--accent-ink);font-weight:600;position:sticky;top:0}
+tbody th{text-align:left;font-weight:500;position:sticky;left:0;background:var(--surface)}
+tfoot td,tfoot th{font-weight:600;background:var(--surface-2);text-align:center}
+tfoot th{text-align:left;position:sticky;left:0}
+td.low{color:var(--warn)}
+td.zero{color:var(--muted)}
+
+/* Mes: conteo por persona */
+.mstats{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px 16px}
+.ms{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;font-size:.82rem}
+.ms .bar{grid-column:1/-1;height:4px;background:var(--surface-2);border-radius:2px;overflow:hidden}
+.ms .bar i{display:block;height:100%}
+
+/* Panel del día */
+.overlay{position:fixed;inset:0;background:rgba(10,20,35,.45);display:flex;justify-content:flex-end;z-index:10}
+.sheet{background:var(--surface);width:min(460px,100%);height:100%;overflow-y:auto;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:14px;border-left:1px solid var(--line)}
+.sheet-head{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.wrow{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:10px 0;border-bottom:1px solid var(--line)}
+.wrow .who{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.why{font-size:.75rem;color:var(--muted)}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{flex:1;border:0;background:var(--surface);color:var(--muted);padding:6px 4px;cursor:pointer;font-size:.8rem;font-weight:500;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button.on-in{background:var(--ok-soft);color:var(--ok)}
+.seg button.on-no{background:var(--surface-2);color:var(--ink)}
+.seg button.on-out{background:var(--warn-soft);color:var(--warn)}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:6px;font-size:.85rem;z-index:20;max-width:calc(100% - 32px)}
+.confirm{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--warn-soft);color:var(--ink);border:1px solid var(--warn);border-radius:6px;padding:8px 10px;font-size:.85rem}
+@media (prefers-reduced-motion:no-preference){.day,.btn{transition:border-color .15s}}
+</style>
+
+<div class="app">
+  <header class="head">
+    <div>
+      <h1>Asistencia presencial IPS</h1>
+      <p class="sub" id="periodLine">Cargando…</p>
+    </div>
+    <span class="badge" id="modeBadge">Conectando…</span>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" id="t-cal" aria-selected="true" data-tab="cal">Calendario</button>
+    <button class="tab" role="tab" id="t-people" aria-selected="false" data-tab="people">Colaboradores</button>
+    <button class="tab" role="tab" id="t-sum" aria-selected="false" data-tab="sum">Resumen anual</button>
+  </nav>
+
+  <!-- CALENDARIO -->
+  <section id="tab-cal" style="display:flex;flex-direction:column;gap:12px">
+    <div class="toolbar">
+      <button class="btn ghost" id="prev" aria-label="Mes anterior">←</button>
+      <span class="month" id="monthLabel"></span>
+      <button class="btn ghost" id="next" aria-label="Mes siguiente">→</button>
+      <button class="btn ghost" id="todayBtn">Hoy</button>
+      <span class="spacer"></span>
+      <button class="btn" id="clearAuto">Quitar autoasignación</button>
+      <button class="btn primary" id="autoBtn">Autoasignar mes</button>
+    </div>
+    <div class="toolbar exportbar">
+      <label class="inline" for="expScope">Exportar</label>
+      <select id="expScope">
+        <option value="month">Mes visible</option>
+        <option value="period">Período completo</option>
+      </select>
+      <button class="btn" id="exportBtn">Exportar calendario a Excel</button>
+    </div>
+    <div id="confirmBox"></div>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--c0)"></i>Va a la oficina (fijo o marcado)</span>
+      <span><i class="dot" style="border:2px solid var(--muted)"></i>Asignado por rotación</span>
+      <span><i class="sw" style="background:var(--warn-soft);border:1px solid var(--warn)"></i>Sobrecupo</span>
+      <span><i class="sw" style="background:var(--hol-soft);border:1px solid var(--hol)"></i>Feriado</span>
+    </div>
+    <div class="cal" id="cal"></div>
+    <div class="panel">
+      <h2>Días presenciales en el mes</h2>
+      <div class="mstats" id="mstats"></div>
+    </div>
+  </section>
+
+  <!-- COLABORADORES -->
+  <section id="tab-people" hidden>
+    <div class="grid2">
+      <form class="panel" id="wform" autocomplete="off">
+        <h2 id="formTitle">Agregar colaborador</h2>
+        <label>Nombre<input id="f-name" required maxlength="60" placeholder="Ej: Suely López"></label>
+        <div>
+          <label style="margin-bottom:4px">Días fijos en la oficina</label>
+          <div class="wd-pick" id="f-fixed"></div>
+          <p class="hint">Se marcan como presenciales todas las semanas.</p>
+        </div>
+        <div>
+          <label style="margin-bottom:4px">Días que no puede ir</label>
+          <div class="wd-pick neg" id="f-blocked"></div>
+          <p class="hint">La rotación automática nunca lo asigna esos días.</p>
+        </div>
+        <label>Meta de días al mes (opcional)<input id="f-target" type="number" min="0" max="23" placeholder="Ej: 6"></label>
+        <div>
+          <label style="margin-bottom:4px">Fechas sin disponibilidad (vacaciones, permisos)</label>
+          <div class="row">
+            <label>Desde<input type="date" id="f-from"></label>
+            <label>Hasta<input type="date" id="f-to"></label>
+            <button type="button" class="btn" id="addRange">Agregar</button>
+          </div>
+          <div class="dates" id="f-dates" style="margin-top:8px"></div>
+        </div>
+        <div class="row">
+          <button class="btn primary" type="submit" id="saveBtn">Guardar colaborador</button>
+          <button class="btn ghost" type="button" id="cancelEdit" hidden>Cancelar edición</button>
+        </div>
+      </form>
+
+      <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+        <div class="panel">
+          <div class="toolbar"><h2>Equipo</h2><span class="spacer"></span><span class="badge num" id="teamCount">0</span></div>
+          <div class="plist" id="plist"></div>
+        </div>
+        <form class="panel" id="cform">
+          <h2>Configuración</h2>
+          <div class="row">
+            <label>Puestos disponibles<input id="c-seats" type="number" min="1" max="50"></label>
+            <label>Inicio del período<input id="c-start" type="date"></label>
+            <label>Fin del período<input id="c-end" type="date"></label>
+          </div>
+          <div><button class="btn" type="submit">Guardar configuración</button></div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- RESUMEN -->
+  <section id="tab-sum" hidden style="flex-direction:column;gap:12px">
+    <p class="sub" id="sumNote"></p>
+    <div class="tablewrap"><table id="sumTable"></table></div>
+  </section>
+</div>
+
+<div class="overlay" id="overlay" hidden>
+  <aside class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="sheet-head">
+      <div><h2 id="sheetTitle"></h2><p class="sub" id="sheetSub"></p></div>
+      <button class="btn ghost" id="closeSheet" aria-label="Cerrar">✕</button>
+    </div>
+    <button class="btn" id="holBtn"></button>
+    <div id="sheetBody"></div>
+  </aside>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<script>
+(() => {
+const WD = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+const WDL = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+const MES = ['ene','feb','mar','abr','may','jun','jul','ago','sept','oct','nov','dic'];
+const MESL = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const PRESENT = new Set(['fixed','extra','auto']);
+const LSKEY = 'asistencia-ips-local-v1';
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2,'0');
+const ds = (y,m,d) => `${y}-${pad(m+1)}-${pad(d)}`;
+const parse = s => { const [y,m,d] = s.split('-').map(Number); return {y, m:m-1, d}; };
+const weekday = s => { const p = parse(s); return new Date(p.y,p.m,p.d).getDay(); };
+const dim = (y,m) => new Date(y,m+1,0).getDate();
+const now = new Date();
+const TODAY = ds(now.getFullYear(), now.getMonth(), now.getDate());
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtDate = s => { const p = parse(s); return `${WD[weekday(s)]} ${p.d} ${MES[p.m]} ${String(p.y).slice(2)}`; };
+
+// ---------- Estado ----------
+const state = {
+  workers: {},
+  config: { seats: 4, start: '2026-10-01', end: '2027-10-02', holidays: [] },
+  mode: 'loading',
+  view: null,
+  readOnly: false,
+};
+let db = null;
+
+function cfg(){ return state.config; }
+function holidays(){ return new Set(cfg().holidays || []); }
+function workerList(){
+  return Object.entries(state.workers).map(([id,w]) => ({id, ...w}))
+    .sort((a,b) => (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name,'es'));
+}
+function inPeriod(s){ return s >= cfg().start && s <= cfg().end; }
+function isWorkday(s, hol = holidays()){ const w = weekday(s); return w >= 1 && w <= 5 && !hol.has(s) && inPeriod(s); }
+function baseStatus(w, s){
+  const wd = weekday(s);
+  if ((w.blocked||[]).includes(wd)) return 'blocked';
+  if ((w.fixed||[]).includes(wd)) return 'fixed';
+  return 'none';
+}
+function status(w, s, ov = w.overrides || {}){
+  const o = ov[s];
+  if (o === 'in') return 'extra';
+  if (o === 'auto') return 'auto';
+  if (o === 'out') return 'off';
+  if (o === 'skip') return 'skip';
+  return baseStatus(w, s);
+}
+function attendees(s, ws = workerList(), hol = holidays()){
+  if (!isWorkday(s, hol)) return [];
+  return ws.map(w => ({w, st: status(w, s)})).filter(x => PRESENT.has(x.st));
+}
+function colorOf(w){ return `var(--c${(w.color ?? 0) % 12})`; }
+function shortName(n){ const p = n.trim().split(/\s+/); return p.length > 1 ? `${p[0]} ${p[1][0]}.` : p[0]; }
+
+// ---------- Persistencia ----------
+const chains = {};
+function queue(key, fn){ chains[key] = (chains[key] || Promise.resolve()).then(fn, fn); return chains[key]; }
+function saveLocal(){ try { localStorage.setItem(LSKEY, JSON.stringify({workers: state.workers, config: state.config})); } catch(e){} }
+function loadLocal(){ try { const d = JSON.parse(localStorage.getItem(LSKEY) || 'null'); if (d){ state.workers = d.workers || {}; state.config = {...state.config, ...d.config}; } } catch(e){} }
+
+async function putWorker(id, data){
+  state.workers[id] = data; render();
+  if (!db){ saveLocal(); return; }
+  try { await queue('w/'+id, () => db.collection('workers').doc(id).set(data)); }
+  catch(e){ handleWriteError(e); }
+}
+async function removeWorker(id){
+  delete state.workers[id]; render();
+  if (!db){ saveLocal(); return; }
+  try { await queue('w/'+id, () => db.collection('workers').doc(id).delete()); }
+  catch(e){ handleWriteError(e); }
+}
+async function putConfig(c){
+  state.config = c; render();
+  if (!db){ saveLocal(); return; }
+  try { await queue('config', () => db.doc('config/main').set(c)); }
+  catch(e){ handleWriteError(e); }
+}
+function handleWriteError(e){
+  if (e && e.code === 'invalid_argument'){ state.readOnly = true; toast('Tienes acceso de solo lectura: los cambios no se guardaron.'); render(); }
+  else if (e && e.code === 'quota_exceeded') toast('Se alcanzó el límite de almacenamiento. Elimina colaboradores antiguos.');
+  else toast('No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.');
+}
+
+// ---------- UI helpers ----------
+let toastT;
+function toast(msg){ const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 3200); }
+function initialView(){
+  const s = TODAY < cfg().start ? cfg().start : (TODAY > cfg().end ? cfg().end : TODAY);
+  const p = parse(s); return {y: p.y, m: p.m};
+}
+
+// ---------- Render ----------
+function render(){
+  if (!state.view) state.view = initialView();
+  const c = cfg();
+  $('periodLine').textContent = `Período: ${fmtLong(c.start)} al ${fmtLong(c.end)} · ${c.seats} puestos disponibles`;
+  $('modeBadge').textContent = state.mode === 'db' ? (state.readOnly ? 'Solo lectura' : 'Compartido · se guarda en línea')
+    : state.mode === 'local' ? 'Guardado solo en este navegador' : 'Conectando…';
+  ['autoBtn','clearAuto','saveBtn'].forEach(id => $(id).disabled = state.readOnly);
+  renderCal(); renderPeople(); renderSummary();
+  if (openDay) renderSheet();
+}
+function fmtLong(s){ const p = parse(s); return `${pad(p.d)}-${pad(p.m+1)}-${p.y}`; }
+
+function renderCal(){
+  const {y, m} = state.view;
+  $('monthLabel').textContent = `${MESL[m]} ${y}`;
+  const ws = workerList(), hol = holidays(), seats = cfg().seats;
+  let html = ['Lun','Mar','Mié','Jue','Vie'].map(d => `<div class="dow">${d}</div>`).join('');
+  const first = new Date(y, m, 1).getDay();
+  let lead = first === 0 || first === 6 ? 0 : first - 1;
+  for (let i = 0; i < lead; i++) html += `<div class="day pad" aria-hidden="true"></div>`;
+  for (let d = 1; d <= dim(y,m); d++){
+    const s = ds(y,m,d), wd = weekday(s);
+    if (wd === 0 || wd === 6) continue;
+    const inP = inPeriod(s), isHol = hol.has(s);
+    const at = attendees(s, ws, hol);
+    const over = at.length > seats;
+    const cls = ['day', !inP && 'outp', isHol && 'hol', over && 'over', s === TODAY && 'today'].filter(Boolean).join(' ');
+    let seatsHtml = '';
+    for (let i = 0; i < Math.max(seats, at.length); i++) seatsHtml += `<i class="seat ${i < at.length ? 'on' : ''}"></i>`;
+    const chips = at.map(({w, st}) => `<span class="chip ${st === 'auto' ? 'auto' : ''}" title="${esc(w.name)}"><i class="dot" style="background:${colorOf(w)};color:${colorOf(w)}"></i>${esc(shortName(w.name))}</span>`).join('');
+    html += `<button class="${cls}" data-day="${s}" ${inP ? '' : 'disabled'} aria-label="${WDL[wd]} ${d} de ${MESL[m]}: ${at.length} de ${seats} puestos">
+      <div class="dtop"><span class="dnum">${d} <small>${WD[wd]}</small></span>
+      ${isHol ? '<span class="holtag">Feriado</span>' : inP ? `<span class="meter"><span class="seats">${seatsHtml}</span><span class="num">${at.length}/${seats}</span></span>` : ''}</div>
+      ${over ? `<span class="overtag">Sobrecupo: ${at.length - seats} sin puesto</span>` : ''}
+      <div class="chips">${chips}</div></button>`;
+  }
+  $('cal').innerHTML = html;
+
+  // Conteo del mes por persona
+  const counts = monthCounts(y, m, ws, hol);
+  const max = Math.max(1, ...ws.map(w => Math.max(counts[w.id], w.target || 0)));
+  $('mstats').innerHTML = ws.length ? ws.map(w => {
+    const n = counts[w.id], t = w.target;
+    return `<div class="ms"><span>${esc(w.name)}</span><span class="num">${n}${t ? ` / ${t}` : ''}</span>
+      <span class="bar"><i style="width:${n/max*100}%;background:${colorOf(w)}"></i></span></div>`;
+  }).join('') : `<p class="hint">Aún no hay colaboradores. Agrégalos en la pestaña Colaboradores.</p>`;
+}
+function monthCounts(y, m, ws = workerList(), hol = holidays()){
+  const c = {}; ws.forEach(w => c[w.id] = 0);
+  for (let d = 1; d <= dim(y,m); d++){
+    const s = ds(y,m,d);
+    if (!isWorkday(s, hol)) continue;
+    ws.forEach(w => { if (PRESENT.has(status(w, s))) c[w.id]++; });
+  }
+  return c;
+}
+
+function renderPeople(){
+  const ws = workerList();
+  $('teamCount').textContent = `${ws.length} personas`;
+  $('plist').innerHTML = ws.length ? ws.map(w => {
+    const fixed = (w.fixed||[]).map(d => WD[d]).join(', ') || '—';
+    const blocked = (w.blocked||[]).map(d => WD[d]).join(', ') || '—';
+    const outN = Object.values(w.overrides||{}).filter(v => v === 'out').length;
+    return `<div class="prow"><i class="dot" style="background:${colorOf(w)};width:12px;height:12px"></i>
+      <div style="min-width:0"><div class="pname">${esc(w.name)}</div>
+      <div class="pmeta">Fijos: <b>${fixed}</b> · No puede: <b>${blocked}</b>${w.target ? ` · Meta: <b>${w.target}/mes</b>` : ''}${outN ? ` · <b>${outN}</b> fechas bloqueadas` : ''}</div></div>
+      <div class="row" style="flex-wrap:nowrap"><button class="btn ghost" data-edit="${w.id}" ${state.readOnly?'disabled':''}>Editar</button>
+      <button class="btn ghost danger" data-del="${w.id}" ${state.readOnly?'disabled':''} aria-label="Eliminar ${esc(w.name)}">Eliminar</button></div></div>`;
+  }).join('') : `<div class="empty">Todavía no hay colaboradores.<br>Usa el formulario para agregar el primero.</div>`;
+  const c = cfg();
+  if (document.activeElement?.closest?.('#cform') == null){
+    $('c-seats').value = c.seats; $('c-start').value = c.start; $('c-end').value = c.end;
+  }
+}
+
+function monthsInPeriod(){
+  const a = parse(cfg().start), b = parse(cfg().end), out = [];
+  let y = a.y, m = a.m;
+  while (y < b.y || (y === b.y && m <= b.m)){ out.push({y,m}); m++; if (m > 11){ m = 0; y++; } if (out.length > 60) break; }
+  return out;
+}
+function renderSummary(){
+  const ws = workerList(), hol = holidays(), months = monthsInPeriod();
+  $('sumNote').textContent = `Días presenciales por colaborador y mes · Período ${fmtLong(cfg().start)} al ${fmtLong(cfg().end)}. En rojo, meses bajo la meta.`;
+  if (!ws.length){ $('sumTable').innerHTML = `<tbody><tr><td class="empty">Sin colaboradores todavía.</td></tr></tbody>`; return; }
+  const counts = months.map(({y,m}) => monthCounts(y, m, ws, hol));
+  let h = `<thead><tr><th style="text-align:left">Colaborador</th>${months.map(({y,m}) => `<th>${MES[m]}-${String(y).slice(2)}</th>`).join('')}<th>Total</th></tr></thead><tbody>`;
+  ws.forEach(w => {
+    let tot = 0;
+    h += `<tr><th><span class="chip"><i class="dot" style="background:${colorOf(w)}"></i>${esc(w.name)}</span></th>`;
+    counts.forEach(c => { const n = c[w.id]; tot += n; h += `<td class="num ${n === 0 ? 'zero' : (w.target && n < w.target ? 'low' : '')}">${n}</td>`; });
+    h += `<td class="num"><b>${tot}</b></td></tr>`;
+  });
+  h += `</tbody><tfoot><tr><th>Ocupación (puestos usados / disponibles)</th>`;
+  months.forEach(({y,m}, i) => {
+    let days = 0; for (let d = 1; d <= dim(y,m); d++) if (isWorkday(ds(y,m,d), hol)) days++;
+    const used = Object.values(counts[i]).reduce((a,b) => a+b, 0);
+    const cap = days * cfg().seats;
+    h += `<td class="num">${cap ? Math.round(used/cap*100) : 0}%</td>`;
+  });
+  h += `<td></td></tr></tfoot>`;
+  $('sumTable').innerHTML = h;
+}
+
+// ---------- Panel del día ----------
+let openDay = null;
+function renderSheet(){
+  const s = openDay, ws = workerList(), hol = holidays(), isHol = hol.has(s);
+  const at = attendees(s, ws, hol);
+  const p = parse(s);
+  $('sheetTitle').textContent = `${WDL[weekday(s)]} ${p.d} de ${MESL[p.m]} ${p.y}`;
+  $('sheetSub').textContent = isHol ? 'Feriado: nadie va a la oficina' : `${at.length} de ${cfg().seats} puestos ocupados`;
+  $('holBtn').textContent = isHol ? 'Quitar feriado' : 'Marcar como feriado';
+  $('holBtn').disabled = state.readOnly;
+  if (isHol){ $('sheetBody').innerHTML = ''; return; }
+  const why = {fixed:'Día fijo', extra:'Marcado para este día', auto:'Asignado por rotación', blocked:'No puede este día de la semana', off:'No disponible en esta fecha', skip:'No va este día', none:'Disponible'};
+  $('sheetBody').innerHTML = ws.length ? ws.map(w => {
+    const st = status(w, s), inn = PRESENT.has(st), out = st === 'blocked' || st === 'off';
+    const dis = state.readOnly ? 'disabled' : '';
+    return `<div class="wrow"><div class="who"><span class="chip"><i class="dot" style="background:${colorOf(w)}"></i><b>${esc(w.name)}</b></span><span class="why">${why[st]}</span></div>
+      <div class="seg" role="group" aria-label="${esc(w.name)}">
+        <button data-w="${w.id}" data-set="in" class="${inn ? 'on-in' : ''}" aria-pressed="${inn}" ${dis}>Va</button>
+        <button data-w="${w.id}" data-set="no" class="${!inn && !out ? 'on-no' : ''}" aria-pressed="${!inn && !out}" ${dis}>No va</button>
+        <button data-w="${w.id}" data-set="out" class="${out ? 'on-out' : ''}" aria-pressed="${out}" ${dis}>No puede</button>
+      </div></div>`;
+  }).join('') : `<p class="hint">Agrega colaboradores para asignarlos.</p>`;
+}
+function setDay(id, s, choice){
+  const w = state.workers[id]; if (!w) return;
+  const base = baseStatus(w, s);
+  const ov = {...(w.overrides || {})};
+  delete ov[s];
+  if (choice === 'in' && !PRESENT.has(base)) ov[s] = 'in';
+  if (choice === 'no' && base !== 'none') ov[s] = 'skip';
+  if (choice === 'out' && base !== 'blocked') ov[s] = 'out';
+  putWorker(id, {...w, overrides: ov});
+}
+
+// ---------- Autoasignación ----------
+function hash(str){ let h = 2166136261; for (const ch of str){ h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function planAuto(y, m, fill){
+  const ws = workerList(), hol = holidays(), seats = cfg().seats, prefix = `${y}-${pad(m+1)}-`;
+  const ov = {}; ws.forEach(w => {
+    ov[w.id] = {...(w.overrides || {})};
+    for (const k of Object.keys(ov[w.id])) if (k.startsWith(prefix) && ov[w.id][k] === 'auto') delete ov[w.id][k];
+  });
+  let added = 0;
+  if (fill){
+    const days = []; for (let d = 1; d <= dim(y,m); d++){ const s = ds(y,m,d); if (isWorkday(s, hol)) days.push(s); }
+    const count = {}; ws.forEach(w => count[w.id] = 0);
+    days.forEach(s => ws.forEach(w => { if (PRESENT.has(status(w, s, ov[w.id]))) count[w.id]++; }));
+    const noTarget = ws.filter(w => !w.target);
+    const reserved = ws.reduce((a,w) => a + (w.target || 0), 0);
+    const fair = Math.max(1, (days.length * seats - reserved) / Math.max(1, noTarget.length));
+    for (const s of days){
+      let present = ws.filter(w => PRESENT.has(status(w, s, ov[w.id]))).length;
+      while (present < seats){
+        const c = ws.filter(w => status(w, s, ov[w.id]) === 'none' && (!w.target || count[w.id] < w.target));
+        if (!c.length) break;
+        c.sort((a,b) => count[a.id]/(a.target || fair) - count[b.id]/(b.target || fair) || hash(s+a.id) - hash(s+b.id));
+        const pick = c[0];
+        ov[pick.id][s] = 'auto'; count[pick.id]++; present++; added++;
+      }
+    }
+  }
+  return {ws, ov, added};
+}
+async function applyAuto(fill){
+  const {y, m} = state.view;
+  const {ws, ov, added} = planAuto(y, m, fill);
+  const changed = ws.filter(w => JSON.stringify(ov[w.id]) !== JSON.stringify(w.overrides || {}));
+  for (const w of changed){ const {id, ...rest} = w; await putWorker(id, {...rest, overrides: ov[id]}); }
+  toast(fill ? `Rotación lista: ${added} asignaciones en ${MESL[m]}.` : `Se quitaron las asignaciones automáticas de ${MESL[m]}.`);
+}
+
+// ---------- Formulario ----------
+let editing = null, formDates = [];
+function buildPick(el, name){
+  el.innerHTML = [1,2,3,4,5].map(d => `<label><input type="checkbox" id="${name}-${d}" value="${d}"><span>${WD[d]}</span></label>`).join('');
+}
+buildPick($('f-fixed'), 'fx'); buildPick($('f-blocked'), 'bl');
+function picked(el){ return [...el.querySelectorAll('input:checked')].map(i => +i.value); }
+function renderFormDates(){
+  formDates.sort();
+  $('f-dates').innerHTML = formDates.length ? formDates.map(s => `<span class="dchip">${fmtDate(s)}<button type="button" data-rm="${s}" aria-label="Quitar ${s}">×</button></span>`).join('')
+    : `<span class="hint">Sin fechas bloqueadas.</span>`;
+}
+function resetForm(){
+  editing = null; formDates = []; $('wform').reset();
+  $('formTitle').textContent = 'Agregar colaborador'; $('saveBtn').textContent = 'Guardar colaborador'; $('cancelEdit').hidden = true;
+  renderFormDates();
+}
+function loadForm(id){
+  const w = state.workers[id]; if (!w) return;
+  editing = id; $('f-name').value = w.name; $('f-target').value = w.target || '';
+  $('f-fixed').querySelectorAll('input').forEach(i => i.checked = (w.fixed||[]).includes(+i.value));
+  $('f-blocked').querySelectorAll('input').forEach(i => i.checked = (w.blocked||[]).includes(+i.value));
+  formDates = Object.entries(w.overrides||{}).filter(([,v]) => v === 'out').map(([k]) => k);
+  $('formTitle').textContent = `Editar: ${w.name}`; $('saveBtn').textContent = 'Guardar cambios'; $('cancelEdit').hidden = false;
+  renderFormDates(); $('f-name').focus();
+}
+// Días fijos y "no puede" son excluyentes
+['f-fixed','f-blocked'].forEach((id, i) => $(id).addEventListener('change', e => {
+  if (e.target.checked){ const other = $(i ? 'f-fixed' : 'f-blocked').querySelector(`input[value="${e.target.value}"]`); other.checked = false; }
+}));
+$('addRange').addEventListener('click', () => {
+  const a = $('f-from').value, b = $('f-to').value || a;
+  if (!a){ toast('Elige al menos la fecha "Desde".'); return; }
+  const [from, to] = a <= b ? [a, b] : [b, a];
+  const p = parse(from); const d = new Date(p.y, p.m, p.d); let n = 0;
+  while (true){
+    const s = ds(d.getFullYear(), d.getMonth(), d.getDate()); if (s > to || n > 400) break;
+    const wd = d.getDay(); if (wd >= 1 && wd <= 5 && !formDates.includes(s)) formDates.push(s);
+    d.setDate(d.getDate() + 1); n++;
+  }
+  $('f-from').value = ''; $('f-to').value = ''; renderFormDates();
+});
+$('f-dates').addEventListener('click', e => { const s = e.target.dataset?.rm; if (s){ formDates = formDates.filter(x => x !== s); renderFormDates(); } });
+$('cancelEdit').addEventListener('click', resetForm);
+$('wform').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('f-name').value.trim(); if (!name) return;
+  const prev = editing ? state.workers[editing] : null;
+  const ov = {};
+  Object.entries(prev?.overrides || {}).forEach(([k,v]) => { if (v !== 'out') ov[k] = v; });
+  formDates.forEach(s => ov[s] = 'out');
+  const used = new Set(Object.values(state.workers).map(w => w.color));
+  let color = prev?.color; if (color == null){ color = 0; while (used.has(color) && color < 12) color++; color %= 12; }
+  const t = parseInt($('f-target').value, 10);
+  const data = { name, color, order: prev?.order ?? Date.now(), fixed: picked($('f-fixed')), blocked: picked($('f-blocked')),
+    target: Number.isFinite(t) && t > 0 ? t : null, overrides: ov };
+  const id = editing || ('w' + Date.now().toString(36) + Math.random().toString(36).slice(2,6));
+  putWorker(id, data);
+  toast(editing ? 'Cambios guardados.' : `${name} agregado.`);
+  resetForm();
+});
+let pendingDel = null;
+$('plist').addEventListener('click', e => {
+  const ed = e.target.closest('[data-edit]'), del = e.target.closest('[data-del]');
+  if (ed) loadForm(ed.dataset.edit);
+  if (del){
+    const id = del.dataset.del;
+    if (pendingDel === id){ const n = state.workers[id]?.name; removeWorker(id); pendingDel = null; toast(`${n} eliminado.`); if (editing === id) resetForm(); }
+    else { pendingDel = id; del.textContent = '¿Confirmar?'; setTimeout(() => { if (pendingDel === id){ pendingDel = null; renderPeople(); } }, 4000); }
+  }
+});
+$('cform').addEventListener('submit', e => {
+  e.preventDefault();
+  const seats = parseInt($('c-seats').value, 10), start = $('c-start').value, end = $('c-end').value;
+  if (!seats || !start || !end || start > end){ toast('Revisa los puestos y que el inicio sea anterior al fin.'); return; }
+  putConfig({...cfg(), seats, start, end}); toast('Configuración guardada.');
+});
+
+// ---------- Eventos calendario ----------
+function shiftMonth(k){ let {y, m} = state.view; m += k; if (m < 0){ m = 11; y--; } if (m > 11){ m = 0; y++; } state.view = {y, m}; $('confirmBox').innerHTML = ''; renderCal(); }
+$('prev').addEventListener('click', () => shiftMonth(-1));
+$('next').addEventListener('click', () => shiftMonth(1));
+$('todayBtn').addEventListener('click', () => { state.view = initialView(); renderCal(); });
+$('autoBtn').addEventListener('click', () => {
+  if (!workerList().length){ toast('Primero agrega colaboradores.'); return; }
+  const {m, y} = state.view;
+  $('confirmBox').innerHTML = `<div class="confirm"><span>Completar los puestos libres de ${MESL[m]} ${y} rotando al equipo (respeta días fijos, días que no pueden y metas). Reemplaza la rotación anterior de este mes.</span>
+    <span class="spacer"></span><button class="btn primary" id="okAuto">Autoasignar</button><button class="btn ghost" id="noAuto">Cancelar</button></div>`;
+  $('okAuto').onclick = () => { $('confirmBox').innerHTML = ''; applyAuto(true); };
+  $('noAuto').onclick = () => $('confirmBox').innerHTML = '';
+});
+$('clearAuto').addEventListener('click', () => applyAuto(false));
+$('cal').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b && !b.disabled){ openDay = b.dataset.day; $('overlay').hidden = false; renderSheet(); $('closeSheet').focus(); } });
+function closeSheet(){ $('overlay').hidden = true; openDay = null; }
+$('closeSheet').addEventListener('click', closeSheet);
+$('overlay').addEventListener('click', e => { if (e.target.id === 'overlay') closeSheet(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && openDay) closeSheet(); });
+$('sheetBody').addEventListener('click', e => { const b = e.target.closest('[data-set]'); if (b) setDay(b.dataset.w, openDay, b.dataset.set); });
+$('holBtn').addEventListener('click', () => {
+  const h = new Set(cfg().holidays || []); h.has(openDay) ? h.delete(openDay) : h.add(openDay);
+  putConfig({...cfg(), holidays: [...h].sort()});
+});
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-selected', x === t));
+  ['cal','people','sum'].forEach(k => { const s = $('tab-'+k); s.hidden = k !== t.dataset.tab; s.style.display = k === t.dataset.tab ? 'flex' : ''; });
+  if (t.dataset.tab === 'people') $('tab-people').style.display = 'block';
+}));
+
+// ---------- Exportar a Excel ----------
+const XC = { blue:'0B5CAD', band:'EEF4FB', mark:'D6E6F7', ink:'12233A', muted:'5A6A80', line:'C9D5E3', hol:'FDF1D8', holInk:'8A5A00', warn:'FBE8E6', warnInk:'B3261E', foot:'E2EDF9', white:'FFFFFF' };
+const xBorder = { top:{style:'thin',color:{rgb:XC.line}}, bottom:{style:'thin',color:{rgb:XC.line}}, left:{style:'thin',color:{rgb:XC.line}}, right:{style:'thin',color:{rgb:XC.line}} };
+const XS = {
+  title: { font:{bold:true, sz:15, color:{rgb:XC.blue}} },
+  sub:   { font:{italic:true, sz:10, color:{rgb:XC.muted}} },
+  head:  { font:{bold:true, color:{rgb:XC.white}}, fill:{fgColor:{rgb:XC.blue}}, alignment:{horizontal:'center', vertical:'center', wrapText:true}, border:xBorder },
+  headL: { font:{bold:true, color:{rgb:XC.white}}, fill:{fgColor:{rgb:XC.blue}}, alignment:{horizontal:'left', vertical:'center'}, border:xBorder },
+  name:  band => ({ font:{color:{rgb:XC.ink}}, fill:{fgColor:{rgb: band ? XC.band : XC.white}}, alignment:{vertical:'center'}, border:xBorder }),
+  cell:  band => ({ font:{color:{rgb:XC.ink}}, fill:{fgColor:{rgb: band ? XC.band : XC.white}}, alignment:{horizontal:'center', vertical:'center'}, border:xBorder }),
+  x:     { font:{bold:true, color:{rgb:XC.blue}}, fill:{fgColor:{rgb:XC.mark}}, alignment:{horizontal:'center', vertical:'center'}, border:xBorder },
+  hol:   { font:{italic:true, color:{rgb:XC.holInk}}, fill:{fgColor:{rgb:XC.hol}}, alignment:{horizontal:'center', vertical:'center'}, border:xBorder },
+  foot:  { font:{bold:true, color:{rgb:XC.ink}}, fill:{fgColor:{rgb:XC.foot}}, alignment:{horizontal:'center', vertical:'center'}, border:xBorder },
+  footL: { font:{bold:true, color:{rgb:XC.ink}}, fill:{fgColor:{rgb:XC.foot}}, alignment:{vertical:'center'}, border:xBorder },
+  over:  { font:{bold:true, color:{rgb:XC.warnInk}}, fill:{fgColor:{rgb:XC.warn}}, alignment:{horizontal:'center', vertical:'center'}, border:xBorder },
+  total: band => ({ font:{bold:true, color:{rgb:XC.ink}}, fill:{fgColor:{rgb: band ? XC.band : XC.white}}, alignment:{horizontal:'center', vertical:'center'}, border:xBorder }),
+};
+// Construye una hoja a partir de filas de celdas {v, s}
+function styledSheet(rows, cols, merges = []){
+  const sh = {}; let maxC = 0;
+  rows.forEach((row, r) => row.forEach((c, ci) => {
+    if (c == null) return;
+    const cell = typeof c === 'object' ? c : {v: c};
+    const v = cell.v ?? '';
+    sh[XLSX.utils.encode_cell({r, c: ci})] = { v, t: typeof v === 'number' ? 'n' : 's', s: cell.s };
+    maxC = Math.max(maxC, ci);
+  }));
+  sh['!ref'] = XLSX.utils.encode_range({s:{r:0,c:0}, e:{r:rows.length-1, c:Math.max(maxC, cols.length-1)}});
+  sh['!cols'] = cols.map(wch => ({wch}));
+  sh['!rows'] = rows.map((_, i) => ({hpt: i === 0 ? 24 : 20}));
+  sh['!merges'] = merges;
+  return sh;
+}
+function workdaysOf(y, m){
+  const out = [];
+  for (let d = 1; d <= dim(y,m); d++){ const s = ds(y,m,d), wd = weekday(s); if (wd >= 1 && wd <= 5 && inPeriod(s)) out.push(s); }
+  return out;
+}
+function monthSheet(y, m, ws, hol){
+  const days = workdaysOf(y, m), seats = cfg().seats, last = days.length + 1;
+  const rows = [
+    [{v:`Asistencia presencial IPS · ${MESL[m]} ${y}`, s:XS.title}],
+    [{v:`${seats} puestos disponibles · X = asiste a la oficina`, s:XS.sub}],
+    [],
+    [{v:'Colaborador', s:XS.headL}, ...days.map(s => ({v:`${WD[weekday(s)]}\n${pad(parse(s).d)}`, s:XS.head})), {v:'Total', s:XS.head}],
+  ];
+  ws.forEach((w, i) => {
+    const band = i % 2 === 1; let tot = 0;
+    const cells = days.map(s => {
+      if (hol.has(s)) return {v:'', s:XS.hol};
+      if (PRESENT.has(status(w, s))){ tot++; return {v:'X', s:XS.x}; }
+      return {v:'', s:XS.cell(band)};
+    });
+    rows.push([{v:w.name, s:XS.name(band)}, ...cells, {v:tot, s:XS.total(band)}]);
+  });
+  rows.push([{v:'Asisten', s:XS.footL}, ...days.map(s => {
+    if (hol.has(s)) return {v:'Fer.', s:XS.hol};
+    const n = attendees(s, ws, hol).length;
+    return {v:`${n}/${seats}`, s: n > seats ? XS.over : XS.foot};
+  }), {v:'', s:XS.foot}]);
+  const sh = styledSheet(rows, [24, ...days.map(() => 6), 8], [{s:{r:0,c:0}, e:{r:0,c:last}}, {s:{r:1,c:0}, e:{r:1,c:last}}]);
+  sh['!rows'][3] = {hpt: 32};
+  return sh;
+}
+function porDiaSheet(months, ws, hol){
+  const seats = cfg().seats;
+  // Columnas: tantas como puestos, más extras si algún día hay sobrecupo
+  let maxAt = seats;
+  months.forEach(({y, m}) => workdaysOf(y, m).forEach(s => { if (!hol.has(s)) maxAt = Math.max(maxAt, attendees(s, ws, hol).length); }));
+  const seatCols = Array.from({length: maxAt}, (_, i) => i < seats ? `Puesto ${i+1}` : `Sin puesto ${i - seats + 1}`);
+  const title = months.length === 1 ? `${MESL[months[0].m]} ${months[0].y}` : `${fmtLong(cfg().start)} al ${fmtLong(cfg().end)}`;
+  const lastC = seatCols.length + 1;
+  const rows = [
+    [{v:`Puestos por día · ${title}`, s:XS.title}],
+    [{v:`${seats} puestos disponibles`, s:XS.sub}],
+    [],
+    [{v:'Fecha', s:XS.head}, {v:'Día', s:XS.head}, ...seatCols.map((h, i) => ({v:h, s: i < seats ? XS.head : {...XS.head, fill:{fgColor:{rgb:XC.warnInk}}}}))],
+  ];
+  const merges = [{s:{r:0,c:0}, e:{r:0,c:lastC}}, {s:{r:1,c:0}, e:{r:1,c:lastC}}];
+  let i = 0;
+  months.forEach(({y, m}) => workdaysOf(y, m).forEach(s => {
+    const band = i++ % 2 === 1, r = rows.length, wd = weekday(s);
+    const lead = [{v:fmtLong(s), s:XS.cell(band)}, {v:WDL[wd][0].toUpperCase() + WDL[wd].slice(1), s:XS.name(band)}];
+    if (hol.has(s)){
+      rows.push([...lead, {v:'Feriado', s:XS.hol}, ...seatCols.slice(1).map(() => ({v:'', s:XS.hol}))]);
+      if (seatCols.length > 1) merges.push({s:{r, c:2}, e:{r, c:lastC}});
+      return;
+    }
+    const at = attendees(s, ws, hol);
+    rows.push([...lead, ...seatCols.map((_, k) => ({v: at[k] ? at[k].w.name : '', s: k < seats ? XS.name(band) : XS.over}))]);
+  }));
+  return styledSheet(rows, [12, 11, ...seatCols.map(() => 20)], merges);
+}
+function resumenSheet(months, ws, hol){
+  const counts = months.map(({y, m}) => monthCounts(y, m, ws, hol));
+  const lastC = months.length + 1;
+  const rows = [
+    [{v:'Resumen de asistencia presencial IPS', s:XS.title}],
+    [{v:`Período: ${fmtLong(cfg().start)} al ${fmtLong(cfg().end)} · ${cfg().seats} puestos disponibles`, s:XS.sub}],
+    [],
+    [{v:'Colaborador', s:XS.headL}, ...months.map(({y, m}) => ({v:`${MES[m]}-${String(y).slice(2)}`, s:XS.head})), {v:'Total', s:XS.head}],
+  ];
+  ws.forEach((w, i) => {
+    const band = i % 2 === 1, r = counts.map(c => c[w.id]);
+    rows.push([{v:w.name, s:XS.name(band)}, ...r.map(n => ({v:n, s:XS.cell(band)})), {v:r.reduce((a,b) => a+b, 0), s:XS.total(band)}]);
+  });
+  rows.push([{v:'Total', s:XS.footL}, ...counts.map(c => ({v:Object.values(c).reduce((a,b) => a+b, 0), s:XS.foot})), {v:counts.reduce((a,c) => a + Object.values(c).reduce((x,y) => x+y, 0), 0), s:XS.foot}]);
+  return styledSheet(rows, [24, ...months.map(() => 9), 9], [{s:{r:0,c:0}, e:{r:0,c:lastC}}, {s:{r:1,c:0}, e:{r:1,c:lastC}}]);
+}
+function buildWorkbook(scope){
+  const ws = workerList(), hol = holidays(), wb = XLSX.utils.book_new();
+  const months = scope === 'period' ? monthsInPeriod() : [state.view];
+  XLSX.utils.book_append_sheet(wb, porDiaSheet(months, ws, hol), 'Por día');
+  months.forEach(({y, m}) => XLSX.utils.book_append_sheet(wb, monthSheet(y, m, ws, hol), `${MES[m]}-${String(y).slice(2)}`));
+  XLSX.utils.book_append_sheet(wb, resumenSheet(months, ws, hol), 'Resumen');
+  return wb;
+}
+let downloads;
+$('exportBtn').addEventListener('click', async () => {
+  if (!window.XLSX){ toast('No se pudo cargar el generador de Excel. Revisa tu conexión y recarga la página.'); return; }
+  if (!workerList().length){ toast('Primero agrega colaboradores.'); return; }
+  const scope = $('expScope').value, {y, m} = state.view;
+  const filename = scope === 'period'
+    ? `Asistencia IPS ${fmtLong(cfg().start)} al ${fmtLong(cfg().end)}.xlsx`
+    : `Asistencia IPS ${MESL[m]} ${y}.xlsx`;
+  const buf = XLSX.write(buildWorkbook(scope), {bookType: 'xlsx', type: 'array'});
+  const blob = new Blob([buf], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  if (downloads === undefined){ try { downloads = window.claude?.use ? await window.claude.use('downloads') : null; } catch(e){ downloads = null; } }
+  if (downloads){
+    try { await downloads.save({filename, data: blob}); toast('Excel descargado.'); }
+    catch(e){
+      if (e?.code === 'declined') return;
+      if (e?.code === 'rate_limited') toast('Ya hay una descarga pendiente de confirmar.');
+      else toast('No se pudo descargar el Excel en esta vista.');
+    }
+    return;
+  }
+  // Archivo abierto directo en el navegador (fuera de Claude)
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+
+// ---------- Arranque ----------
+resetForm();
+render();
+(async () => {
+  try { db = window.claude?.use ? await window.claude.use('db') : null; } catch(e){ db = null; }
+  if (!db){ state.mode = 'local'; loadLocal(); state.view = null; render(); return; }
+  state.mode = 'db'; render();
+  let firstCfg = true;
+  db.collection('workers').onSnapshot(snap => {
+    const w = {}; snap.docs.forEach(d => { if (d.exists) w[d.id] = d.data(); });
+    state.workers = w; render();
+  }, () => { state.readOnly = true; render(); });
+  db.doc('config/main').onSnapshot(snap => {
+    if (snap.exists) state.config = {...state.config, ...snap.data()};
+    if (firstCfg){ firstCfg = false; state.view = null; }
+    render();
+  }, () => {});
+})();
+})();
+</script>
