@@ -12,4 +12,10 @@ Calendario de asistencia presencial para el equipo IPS. Permite registrar colabo
 
 ## Uso
 
-Abre `asistencia.html` en el navegador. Al abrirlo como archivo local, los datos se guardan solo en ese navegador.
+Abre `asistencia.html` en el navegador, o levántalo en localhost con Node:
+
+```bash
+node .claude/server.js
+```
+
+y entra a http://localhost:5173. Los datos se guardan solo en ese navegador.
