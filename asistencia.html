@@ -140,6 +140,19 @@ label.inline{flex-direction:row;align-items:center;color:var(--muted)}
 .wd-pick.neg input:checked + span{background:var(--warn);color:var(--surface);border-color:var(--warn)}
 .wd-pick input:focus-visible + span{outline:2px solid var(--accent);outline-offset:2px}
 .hint{color:var(--muted);font-size:.8rem;margin:0}
+.passwrap{position:relative;display:block}
+.passwrap input{width:100%;padding-right:40px}
+.eye{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:34px;height:30px;border:0;border-radius:4px;background:none;color:var(--muted);cursor:pointer;display:grid;place-items:center}
+.eye:hover{color:var(--ink);background:var(--surface-2)}
+.eye .eye-off{display:none}
+.eye[aria-pressed="true"] .eye-off{display:inline}
+#wform.is-manual .rot-only{display:none}
+.manualbox{border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--surface-2);display:flex;flex-direction:column;gap:6px}
+#f-mode button[aria-checked="true"]{background:var(--accent-soft);color:var(--accent)}
+.dchip.in{background:var(--ok-soft);color:var(--ok)}
+.permonth{font-size:.78rem;color:var(--muted)}
+.permonth b.low{color:var(--warn)}
+.ms .num.low{color:var(--warn)}
 .follows{max-height:190px;overflow-y:auto;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
 .follows label{flex-direction:row;align-items:center;gap:8px;font-weight:400;font-size:.88rem;padding:6px 10px;cursor:pointer;border-bottom:1px solid var(--line)}
 .follows label:last-child{border-bottom:0}
@@ -175,7 +188,20 @@ td.zero{color:var(--muted)}
 .ms{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;font-size:.82rem}
 /* Resaltado de una persona */
 .hlbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.hlbar select{flex:0 1 320px}
+.combo{position:relative;flex:0 1 360px;min-width:0}
+.combo input{width:100%;padding-right:34px;cursor:pointer}
+.combo input:focus{cursor:text}
+.combo-btn{position:absolute;right:1px;top:1px;bottom:1px;width:32px;border:0;background:none;color:var(--muted);cursor:pointer;font-size:.9rem}
+.combo-list{position:absolute;z-index:6;top:calc(100% + 4px);left:0;right:0;max-height:min(340px,60vh);overflow-y:auto;margin:0;padding:4px;list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.combo-list li{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:.9rem}
+.combo-list li > span:not(.cnt){flex:1;min-width:0}
+.combo-list li .cnt{margin-left:auto;color:var(--muted);font-size:.78rem;white-space:nowrap}
+.combo-list li.active{background:var(--surface-2)}
+.combo-list li[aria-selected="true"]{background:var(--accent-soft);font-weight:600}
+.combo-list li.all{color:var(--muted);border-bottom:1px solid var(--line);border-radius:6px 6px 0 0;margin-bottom:2px}
+.combo-list .none{padding:10px;color:var(--muted);font-size:.85rem;cursor:default}
+.combo-list mark{background:none;color:var(--accent);font-weight:700}
+@media (max-width:700px){ .combo{flex:1 1 100%} .hlbar label.inline{display:none} }
 .cal.hl-on .day[data-day]:not(.hl-has){opacity:.35}
 .cal.hl-on .chip:not(.hl):not(.slot-free){opacity:.55}
 .chip.hl{background:var(--accent-soft);box-shadow:0 0 0 1px var(--accent);border-radius:4px;font-weight:700;opacity:1}
@@ -218,7 +244,14 @@ button.ms[aria-pressed="true"]{border-color:var(--accent);background:var(--accen
   </header>
   <form class="panel" id="keyForm" hidden autocomplete="off">
     <div class="row">
-      <label style="flex:1 1 220px">Clave de edición<input type="password" id="k-pass" autocomplete="current-password" required></label>
+      <label style="flex:1 1 220px">Clave de edición
+        <span class="passwrap">
+          <input type="password" id="k-pass" autocomplete="current-password" required>
+          <button type="button" class="eye" id="k-eye" aria-label="Mostrar clave" aria-pressed="false" title="Mostrar clave">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path class="eye-open" d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12Z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle class="eye-open" cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path class="eye-off" d="M3 3l18 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+        </span>
+      </label>
       <button class="btn primary" type="submit">Entrar a editar</button>
       <button class="btn ghost" type="button" id="k-cancel">Cancelar</button>
     </div>
@@ -267,7 +300,11 @@ button.ms[aria-pressed="true"]{border-color:var(--accent);background:var(--accen
     </div>
     <div class="hlbar">
       <label class="inline" for="hlSel">Resaltar</label>
-      <select id="hlSel"><option value="">Todo el equipo</option></select>
+      <div class="combo" id="hlCombo">
+        <input id="hlSel" role="combobox" aria-expanded="false" aria-controls="hlOpts" aria-autocomplete="list" placeholder="Todo el equipo" autocomplete="off" spellcheck="false">
+        <button type="button" class="combo-btn" id="hlToggle" aria-label="Mostrar colaboradores" tabindex="-1">▾</button>
+        <ul class="combo-list" id="hlOpts" role="listbox" aria-label="Colaboradores" hidden></ul>
+      </div>
       <button class="btn ghost" id="hlClear" hidden>Quitar resaltado</button>
       <span class="hint" id="hlInfo"></span>
     </div>
@@ -285,16 +322,35 @@ button.ms[aria-pressed="true"]{border-color:var(--accent);background:var(--accen
         <h2 id="formTitle">Agregar colaborador</h2>
         <label>Nombre<input id="f-name" required maxlength="60" placeholder="Ej: Suely López"></label>
         <div>
+          <label style="margin-bottom:4px">Modo de asistencia</label>
+          <div class="seg" role="radiogroup" aria-label="Modo de asistencia" id="f-mode">
+            <button type="button" role="radio" data-mode="" aria-checked="true">Rotación</button>
+            <button type="button" role="radio" data-mode="manual" aria-checked="false">Algunas veces al mes</button>
+          </div>
+        </div>
+        <div id="f-manual" class="manualbox" hidden>
+          <div class="row">
+            <label style="flex:0 1 160px">Veces al mes<input id="f-perMonth" type="number" min="1" max="20" value="1"></label>
+            <p class="hint" style="flex:1 1 200px;align-self:flex-end">La autoasignación no le asigna días: va solo en las fechas que se elijan aquí.</p>
+          </div>
+          <label style="margin-top:10px">Fechas en que viene</label>
+          <div class="row">
+            <input type="date" id="f-inDate" style="flex:1 1 170px" aria-label="Fecha en que viene">
+            <button type="button" class="btn" id="addIn">Agregar fecha</button>
+          </div>
+          <div class="dates" id="f-inDates" style="margin-top:8px"></div>
+        </div>
+        <div class="rot-only">
           <label style="margin-bottom:4px">Días fijos en la oficina</label>
           <div class="wd-pick" id="f-fixed"></div>
           <p class="hint">Se marcan como presenciales todas las semanas.</p>
         </div>
-        <div>
+        <div class="rot-only">
           <label style="margin-bottom:4px">Días que no puede ir</label>
           <div class="wd-pick neg" id="f-blocked"></div>
           <p class="hint">La rotación automática nunca lo asigna esos días.</p>
         </div>
-        <div>
+        <div class="rot-only">
           <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px">
             <label for="f-follows-q">Viene los mismos días que</label>
             <span class="hint" id="f-follows-n"></span>
@@ -312,7 +368,7 @@ button.ms[aria-pressed="true"]{border-color:var(--accent);background:var(--accen
           </label>
           <p class="hint" id="f-fd-hint">Marca a las personas con quienes debe coincidir.</p>
         </div>
-        <label>Meta de días al mes (opcional)<input id="f-target" type="number" min="0" max="23" placeholder="Ej: 6"></label>
+        <label class="rot-only">Meta de días al mes (opcional)<input id="f-target" type="number" min="0" max="23" placeholder="Ej: 6"></label>
         <div>
           <label style="margin-bottom:4px">Fechas sin disponibilidad (vacaciones, permisos)</label>
           <div class="row">
@@ -536,10 +592,16 @@ function render(){
 }
 function fmtLong(s){ const p = parse(s); return `${pad(p.d)}-${pad(p.m+1)}-${p.y}`; }
 
+// Búsqueda sin tildes ni mayúsculas
+const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+// Coincide si todas las palabras escritas aparecen en el nombre
+function nameMatches(name, q){ const words = norm(q).split(' ').filter(Boolean), n = norm(name); return words.every(x => n.includes(x)); }
+function highlightSet(){ return state.hl && state.workers[state.hl] ? new Set([state.hl]) : new Set(); }
 function renderCal(){
   const {y, m} = state.view;
   $('monthLabel').textContent = `${MESL[m]} ${y}`;
   const ws = workerList(), hol = holidays(), seats = cfg().seats;
+  const hlSet = highlightSet();
   let html = ['Lun','Mar','Mié','Jue','Vie'].map(d => `<div class="dow">${d}</div>`).join('');
   const first = new Date(y, m, 1).getDay();
   let lead = first === 0 || first === 6 ? 0 : first - 1;
@@ -550,14 +612,14 @@ function renderCal(){
     const inP = inPeriod(s), isHol = hol.has(s);
     const at = attendees(s, ws, hol);
     const over = at.length > seats;
-    const cls = ['day', !inP && 'outp', isHol && 'hol', over && 'over', s === TODAY && 'today', state.hl && at.some(x => x.w.id === state.hl) && 'hl-has'].filter(Boolean).join(' ');
+    const cls = ['day', !inP && 'outp', isHol && 'hol', over && 'over', s === TODAY && 'today', hlSet.size && at.some(x => hlSet.has(x.w.id)) && 'hl-has'].filter(Boolean).join(' ');
     let seatsHtml = '';
     for (let i = 0; i < Math.max(seats, at.length); i++) seatsHtml += `<i class="seat ${i < at.length ? 'on' : ''}"></i>`;
     // Una fila por puesto: ocupados con el nombre, libres como línea punteada
     const chips = isHol || !inP ? '' : Array.from({length: Math.max(seats, at.length)}, (_, i) => {
       const x = at[i], n = `<span class="pno num">${i < seats ? i + 1 : '+'}</span>`;
       if (!x) return `<span class="chip slot-free">${n}<span class="free">libre</span></span>`;
-      return `<span class="chip ${x.st === 'auto' ? 'auto' : ''} ${i >= seats ? 'slot-over' : ''} ${x.w.id === state.hl ? 'hl' : ''}" title="${esc(x.w.name)}">${n}<i class="dot" style="background:${colorOf(x.w)};color:${colorOf(x.w)}"></i><span class="cname">${esc(x.w.name)}</span></span>`;
+      return `<span class="chip ${x.st === 'auto' ? 'auto' : ''} ${i >= seats ? 'slot-over' : ''} ${hlSet.has(x.w.id) ? 'hl' : ''}" title="${esc(x.w.name)}">${n}<i class="dot" style="background:${colorOf(x.w)};color:${colorOf(x.w)}"></i><span class="cname">${esc(x.w.name)}</span></span>`;
     }).join('');
     html += `<button class="${cls}" data-day="${s}" ${inP ? '' : 'disabled'} aria-label="${WDL[wd]} ${d} de ${MESL[m]}: ${at.length} de ${seats} puestos">
       <div class="dtop"><span class="dnum">${d} <small>${WD[wd]}</small></span>
@@ -565,27 +627,26 @@ function renderCal(){
       ${over ? `<span class="overtag">Sobrecupo: ${at.length - seats} sin puesto</span>` : ''}
       <div class="chips">${chips}</div></button>`;
   }
-  if (state.hl && !state.workers[state.hl]) state.hl = '';
   $('cal').innerHTML = html;
-  $('cal').classList.toggle('hl-on', !!state.hl);
+  $('cal').classList.toggle('hl-on', hlSet.size > 0);
 
   // Conteo del mes por persona
   const counts = monthCounts(y, m, ws, hol);
   const max = Math.max(1, ...ws.map(w => Math.max(counts[w.id], w.target || 0)));
   $('mstats').innerHTML = ws.length ? ws.map(w => {
-    const n = counts[w.id], t = w.target;
-    return `<button class="ms" data-hl="${w.id}" aria-pressed="${w.id === state.hl}"><span>${esc(w.name)}</span><span class="num">${n}${t ? ` / ${t}` : ''}</span>
+    // Quien viene algunas veces al mes muestra su cuota (en rojo si falta elegir fecha)
+    const n = counts[w.id], t = w.mode === 'manual' ? (w.perMonth || 1) : w.target;
+    const low = w.mode === 'manual' && n < t;
+    return `<button class="ms" data-hl="${w.id}" aria-pressed="${hlSet.has(w.id)}" ${low ? `title="Falta elegir ${t - n} fecha${t - n > 1 ? 's' : ''} este mes"` : ''}><span>${esc(w.name)}</span><span class="num ${low ? 'low' : ''}">${n}${t ? ` / ${t}` : ''}</span>
       <span class="bar"><i style="width:${n/max*100}%;background:${colorOf(w)}"></i></span></button>`;
   }).join('') : `<p class="hint">Aún no hay colaboradores. Agrégalos en la pestaña Colaboradores.</p>`;
 
-  // Selector de resaltado
-  const sel = $('hlSel');
-  if (document.activeElement !== sel){
-    sel.innerHTML = `<option value="">Todo el equipo</option>` + ws.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
-    sel.value = state.hl || '';
-  }
-  $('hlClear').hidden = !state.hl;
-  $('hlInfo').textContent = state.hl ? `${counts[state.hl]} día${counts[state.hl] === 1 ? '' : 's'} en ${MESL[m]}` : '';
+  // Combobox de resaltado
+  monthCountsCache = counts;
+  if (!comboOpen) $('hlSel').value = hlSet.size ? state.workers[state.hl].name : '';
+  else renderCombo();
+  $('hlClear').hidden = !hlSet.size;
+  $('hlInfo').textContent = hlSet.size ? `${counts[state.hl]} día${counts[state.hl] === 1 ? '' : 's'} en ${MESL[m]}` : '';
 }
 function monthCounts(y, m, ws = workerList(), hol = holidays()){
   const c = {}; ws.forEach(w => c[w.id] = 0);
@@ -597,6 +658,19 @@ function monthCounts(y, m, ws = workerList(), hol = holidays()){
   return c;
 }
 
+// Resumen de quien viene algunas veces al mes: frecuencia y próxima fecha
+function manualMeta(w){
+  const dates = Object.entries(w.overrides||{}).filter(([,v]) => v === 'in').map(([k]) => k).sort();
+  const month = TODAY.slice(0, 7);
+  const thisMonth = dates.filter(s => s.startsWith(month));
+  const next = dates.find(s => s > TODAY && !s.startsWith(month));
+  const last = [...dates].reverse().find(s => s < TODAY);
+  const parts = [`Viene <b>${w.perMonth || 1} ${(w.perMonth || 1) > 1 ? 'veces' : 'vez'} al mes</b> en fechas elegidas`];
+  if (thisMonth.length) parts.push(`Este mes: <b>${thisMonth.map(fmtDate).join(', ')}</b>`);
+  if (next) parts.push(`Próxima: <b>${fmtDate(next)}</b>`);
+  else if (!thisMonth.length) parts.push((last ? `Última: <b>${fmtDate(last)}</b> · ` : '') + `<b style="color:var(--warn)">falta elegir fecha</b>`);
+  return parts.join(' · ');
+}
 function renderPeople(){
   const ws = workerList();
   $('teamCount').textContent = `${ws.length} personas`;
@@ -607,7 +681,7 @@ function renderPeople(){
     const outN = Object.values(w.overrides||{}).filter(v => v === 'out').length;
     return `<div class="prow"><i class="dot" style="background:${colorOf(w)};width:12px;height:12px"></i>
       <div style="min-width:0"><div class="pname">${esc(w.name)}</div>
-      <div class="pmeta">Fijos: <b>${fixed}</b> · No puede: <b>${blocked}</b>${leadersOf(w).length ? ` · Coincide con: <b>${leadersOf(w).map(id => esc(state.workers[id].name)).join(', ')}</b> (${w.followDays ? `${w.followDays} día${w.followDays > 1 ? 's' : ''}/semana` : 'todos sus días'})` : ''}${w.target ? ` · Meta: <b>${w.target}/mes</b>` : ''}${outN ? ` · <b>${outN}</b> fechas bloqueadas` : ''}</div></div>
+      <div class="pmeta">${w.mode === 'manual' ? manualMeta(w) : `Fijos: <b>${fixed}</b>`}${w.mode === 'manual' ? '' : ` · No puede: <b>${blocked}</b>${leadersOf(w).length ? ` · Coincide con: <b>${leadersOf(w).map(id => esc(state.workers[id].name)).join(', ')}</b> (${w.followDays ? `${w.followDays} día${w.followDays > 1 ? 's' : ''}/semana` : 'todos sus días'})` : ''}${w.target ? ` · Meta: <b>${w.target}/mes</b>` : ''}${outN ? ` · <b>${outN}</b> fechas bloqueadas` : ''}`}</div></div>
       <div class="row" style="flex-wrap:nowrap"><button class="btn ghost" data-edit="${w.id}" ${state.readOnly?'disabled':''}>Editar</button>
       <button class="btn ghost danger" data-del="${w.id}" ${state.readOnly?'disabled':''} aria-label="Eliminar ${esc(w.name)}">Eliminar</button></div></div>`;
   }).join('') : `<div class="empty">Todavía no hay colaboradores.<br>Usa el formulario para agregar el primero.</div>`;
@@ -660,6 +734,7 @@ function renderSheet(){
   const why = {fixed:'Día fijo', extra:'Marcado para este día', auto:'Asignado por rotación', blocked:'No puede este día de la semana', off:'No disponible en esta fecha', skip:'No va este día', none:'Disponible', follow:''};
   const withHere = w => leadersOf(w).filter(id => PRESENT.has(status(state.workers[id], s))).map(id => state.workers[id].name).join(', ');
   const whyOf = (w, st) => st === 'follow' ? `Viene con ${withHere(w)}`
+    : w.mode === 'manual' ? (st === 'extra' ? 'Fecha elegida' : `Viene ${w.perMonth || 1} ${(w.perMonth || 1) > 1 ? 'veces' : 'vez'} al mes`)
     : PRESENT.has(st) && withHere(w) ? `${why[st]} · coincide con ${withHere(w)}`
     : why[st];
   $('sheetBody').innerHTML = ws.length ? ws.map(w => {
@@ -700,7 +775,7 @@ function planAuto(y, m, fill){
     const count = {}; ws.forEach(w => count[w.id] = 0);
     days.forEach(s => goers(s).forEach(w => count[w.id]++));
     // Quien coincide "todos los días" no se rota por su cuenta: va cuando va su referente
-    const rotating = ws.filter(w => !strictFollow(w));
+    const rotating = ws.filter(w => !strictFollow(w) && w.mode !== 'manual');
     const noTarget = rotating.filter(w => !w.target);
     const reserved = rotating.reduce((a,w) => a + (w.target || 0), 0);
     const fair = Math.max(1, (days.length * seats - reserved) / Math.max(1, noTarget.length));
@@ -785,8 +860,43 @@ function filterFollows(){
 $('f-follows').addEventListener('change', countFollows);
 $('f-followDays').addEventListener('change', countFollows);
 $('f-follows-q').addEventListener('input', filterFollows);
+// ---------- Modo "algunas veces al mes" (fechas elegidas) ----------
+let formMode = '', formIn = [];
+function setFormMode(mode){
+  formMode = mode;
+  $('wform').classList.toggle('is-manual', mode === 'manual');
+  $('f-manual').hidden = mode !== 'manual';
+  $('f-mode').querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
+}
+function renderInDates(){
+  formIn.sort();
+  const per = Math.max(1, +$('f-perMonth').value || 1);
+  const byMonth = {}; formIn.forEach(s => { const k = s.slice(0, 7); byMonth[k] = (byMonth[k] || 0) + 1; });
+  const summary = Object.entries(byMonth).map(([k, n]) => {
+    const [y, mo] = k.split('-').map(Number);
+    return `${MES[mo-1]}-${String(y).slice(2)}: <b class="${n > per ? 'low' : ''}">${n}/${per}</b>`;
+  }).join(' · ');
+  $('f-inDates').innerHTML = formIn.length
+    ? formIn.map(s => `<span class="dchip in">${fmtDate(s)}<button type="button" data-rmin="${s}" aria-label="Quitar ${s}">×</button></span>`).join('')
+      + `<div class="permonth" style="flex-basis:100%">${summary}${Object.values(byMonth).some(n => n > per) ? ' · <b class="low">hay meses con más fechas de las indicadas</b>' : ''}</div>`
+    : `<span class="hint">Aún no hay fechas. Elige un día y presiona "Agregar fecha".</span>`;
+}
+$('f-mode').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b && !b.disabled) setFormMode(b.dataset.mode); });
+$('f-perMonth').addEventListener('input', renderInDates);
+$('addIn').addEventListener('click', () => {
+  const s = $('f-inDate').value;
+  if (!s){ toast('Elige una fecha.'); return; }
+  const wd = weekday(s);
+  if (wd === 0 || wd === 6){ toast('Elige un día de lunes a viernes.'); return; }
+  if (!inPeriod(s)){ toast('Esa fecha está fuera del período del calendario.'); return; }
+  if (holidays().has(s)) toast('Ojo: esa fecha está marcada como feriado.');
+  if (!formIn.includes(s)) formIn.push(s);
+  $('f-inDate').value = ''; renderInDates();
+});
+$('f-inDates').addEventListener('click', e => { const s = e.target.dataset?.rmin; if (s){ formIn = formIn.filter(x => x !== s); renderInDates(); } });
+
 function resetForm(){
-  editing = null; formDates = []; $('wform').reset();
+  editing = null; formDates = []; formIn = []; $('wform').reset(); setFormMode(''); renderInDates();
   $('formTitle').textContent = 'Agregar colaborador'; $('saveBtn').textContent = 'Guardar colaborador'; $('cancelEdit').hidden = true;
   $('f-follows-q').value = ''; fillFollows(null, []); renderFormDates();
 }
@@ -797,6 +907,10 @@ function loadForm(id){
   $('f-fixed').querySelectorAll('input').forEach(i => i.checked = (w.fixed||[]).includes(+i.value));
   $('f-blocked').querySelectorAll('input').forEach(i => i.checked = (w.blocked||[]).includes(+i.value));
   formDates = Object.entries(w.overrides||{}).filter(([,v]) => v === 'out').map(([k]) => k);
+  setFormMode(w.mode === 'manual' ? 'manual' : '');
+  $('f-perMonth').value = w.perMonth || 1;
+  formIn = w.mode === 'manual' ? Object.entries(w.overrides||{}).filter(([,v]) => v === 'in').map(([k]) => k) : [];
+  renderInDates();
   $('formTitle').textContent = `Editar: ${w.name}`; $('saveBtn').textContent = 'Guardar cambios'; $('cancelEdit').hidden = false;
   renderFormDates(); $('f-name').focus();
 }
@@ -822,14 +936,20 @@ $('wform').addEventListener('submit', e => {
   e.preventDefault();
   const name = $('f-name').value.trim(); if (!name) return;
   const prev = editing ? state.workers[editing] : null;
+  const manual = formMode === 'manual';
   const ov = {};
-  Object.entries(prev?.overrides || {}).forEach(([k,v]) => { if (v !== 'out') ov[k] = v; });
+  // En modo "algunas veces al mes" solo cuentan las fechas elegidas; se descartan rotación y marcas sueltas
+  Object.entries(prev?.overrides || {}).forEach(([k,v]) => { if (v !== 'out' && !(manual && (v === 'in' || v === 'auto' || v === 'skip'))) ov[k] = v; });
   formDates.forEach(s => ov[s] = 'out');
+  if (manual) formIn.forEach(s => ov[s] = 'in');
   const used = new Set(Object.values(state.workers).map(w => w.color));
   let color = prev?.color; if (color == null){ color = 0; while (used.has(color) && color < 12) color++; color %= 12; }
   const t = parseInt($('f-target').value, 10);
-  const data = { name, color, order: prev?.order ?? Date.now(), fixed: picked($('f-fixed')), blocked: picked($('f-blocked')),
-    target: Number.isFinite(t) && t > 0 ? t : null, follows: checkedFollows(), followDays: checkedFollows().length && +$('f-followDays').value || null, overrides: ov };
+  const data = manual
+    ? { name, color, order: prev?.order ?? Date.now(), mode: 'manual', perMonth: Math.max(1, +$('f-perMonth').value || 1),
+        fixed: [], blocked: [], target: null, follows: [], followDays: null, overrides: ov }
+    : { name, color, order: prev?.order ?? Date.now(), mode: null, perMonth: null, fixed: picked($('f-fixed')), blocked: picked($('f-blocked')),
+        target: Number.isFinite(t) && t > 0 ? t : null, follows: checkedFollows(), followDays: checkedFollows().length && +$('f-followDays').value || null, overrides: ov };
   const id = editing || ('w' + Date.now().toString(36) + Math.random().toString(36).slice(2,6));
   putWorker(id, data);
   toast(editing ? 'Cambios guardados.' : `${name} agregado.`);
@@ -1180,14 +1300,70 @@ $('exportPdfBtn').addEventListener('click', () => {
 });
 
 // ---------- Resaltar a una persona ----------
+// Combobox: lista con todo el equipo; lo que se escribe filtra la lista (sin tildes ni mayúsculas)
+let comboOpen = false, comboQuery = '', comboActive = 0, monthCountsCache = {};
+function comboItems(){
+  const ws = workerList().filter(w => nameMatches(w.name, comboQuery));
+  return comboQuery ? ws : [{id: '', name: 'Todo el equipo'}, ...ws];
+}
+function markMatch(name){
+  const words = norm(comboQuery).split(' ').filter(Boolean);
+  if (!words.length) return esc(name);
+  // Marca cada palabra buscada dentro del nombre, respetando tildes del original
+  const n = norm(name); const marks = new Array(name.length).fill(false);
+  words.forEach(wd => { const i = n.indexOf(wd); if (i >= 0) for (let k = i; k < i + wd.length; k++) marks[k] = true; });
+  let out = '', open = false;
+  [...name].forEach((ch, i) => { if (marks[i] && !open){ out += '<mark>'; open = true; } if (!marks[i] && open){ out += '</mark>'; open = false; } out += esc(ch); });
+  return out + (open ? '</mark>' : '');
+}
+function renderCombo(){
+  const items = comboItems();
+  comboActive = Math.max(0, Math.min(comboActive, items.length - 1));
+  $('hlOpts').innerHTML = items.length ? items.map((w, i) => w.id
+    ? `<li role="option" id="hlo-${w.id}" data-id="${w.id}" class="${i === comboActive ? 'active' : ''}" aria-selected="${w.id === state.hl}"><i class="dot" style="background:${colorOf(w)}"></i><span>${markMatch(w.name)}</span><span class="cnt num">${monthCountsCache[w.id] ?? 0} días</span></li>`
+    : `<li role="option" data-id="" class="all ${i === comboActive ? 'active' : ''}" aria-selected="${!state.hl}">Todo el equipo</li>`).join('')
+    : `<li class="none">Nadie coincide con “${esc(comboQuery)}”</li>`;
+  const act = $('hlOpts').querySelector('li.active');
+  $('hlSel').setAttribute('aria-activedescendant', act?.id || '');
+  act?.scrollIntoView({block: 'nearest'});
+}
+function openCombo(){
+  if (comboOpen) return;
+  comboOpen = true; comboQuery = '';
+  const items = comboItems(); comboActive = Math.max(0, items.findIndex(w => w.id === (state.hl || '')));
+  $('hlOpts').hidden = false; $('hlSel').setAttribute('aria-expanded', 'true');
+  $('hlSel').select(); renderCombo();
+}
+function closeCombo(){
+  if (!comboOpen) return;
+  comboOpen = false; $('hlOpts').hidden = true; $('hlSel').setAttribute('aria-expanded', 'false');
+  $('hlSel').value = state.hl && state.workers[state.hl] ? state.workers[state.hl].name : '';
+}
 function setHighlight(id, scroll){
   state.hl = id || '';
-  renderCal();
+  closeCombo(); renderCal();
   if (scroll && state.hl) document.querySelector('.hlbar').scrollIntoView({behavior: 'smooth', block: 'start'});
 }
-$('hlSel').addEventListener('change', e => setHighlight(e.target.value, false));
+$('hlSel').addEventListener('focus', openCombo);
+$('hlSel').addEventListener('click', openCombo);
+$('hlToggle').addEventListener('click', () => { if (comboOpen){ closeCombo(); } else { $('hlSel').focus(); openCombo(); } });
+$('hlSel').addEventListener('input', e => { openCombo(); comboQuery = e.target.value; comboActive = 0; renderCombo(); });
+$('hlSel').addEventListener('keydown', e => {
+  const items = comboItems();
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+    e.preventDefault(); if (!comboOpen){ openCombo(); return; }
+    comboActive = (comboActive + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % Math.max(1, items.length); renderCombo();
+  } else if (e.key === 'Enter'){
+    e.preventDefault(); if (comboOpen && items[comboActive]) setHighlight(items[comboActive].id, false);
+  } else if (e.key === 'Escape'){
+    if (comboOpen) closeCombo(); else setHighlight('', false);
+  } else if (e.key === 'Tab') closeCombo();
+});
+// mousedown para elegir antes de que el campo pierda el foco
+$('hlOpts').addEventListener('mousedown', e => { const li = e.target.closest('li[data-id]'); if (!li) return; e.preventDefault(); setHighlight(li.dataset.id, false); $('hlSel').blur(); });
+document.addEventListener('mousedown', e => { if (comboOpen && !e.target.closest('#hlCombo')) closeCombo(); });
 $('hlClear').addEventListener('click', () => setHighlight('', false));
-// Clic en un nombre del conteo: resalta (o quita el resaltado si ya estaba)
+// Clic en un nombre del conteo: resalta a esa persona (o quita el resaltado si ya estaba)
 $('mstats').addEventListener('click', e => { const b = e.target.closest('[data-hl]'); if (b) setHighlight(b.dataset.hl === state.hl ? '' : b.dataset.hl, true); });
 
 // ---------- Clave de edición (modo Supabase) ----------
@@ -1196,7 +1372,7 @@ async function unlock(pass, silent){
   if (error || !data){ if (!silent) toast(error ? 'No se pudo verificar la clave.' : 'Clave incorrecta.'); try { sessionStorage.removeItem(SB_KEYSTORE); } catch(_){} return; }
   sbKey = pass; state.readOnly = false;
   try { sessionStorage.setItem(SB_KEYSTORE, pass); } catch(_){}
-  $('keyForm').hidden = true; $('k-pass').value = '';
+  $('keyForm').hidden = true; $('k-pass').value = ''; setPassVisible(false);
   if (!silent) toast('Modo edición activado.');
   render(); offerImport();
 }
@@ -1214,7 +1390,14 @@ $('editBtn').addEventListener('click', () => {
   }
   $('keyForm').hidden = false; $('k-pass').focus();
 });
-$('k-cancel').addEventListener('click', () => { $('keyForm').hidden = true; $('k-pass').value = ''; });
+function setPassVisible(on){
+  $('k-pass').type = on ? 'text' : 'password';
+  $('k-eye').setAttribute('aria-pressed', String(on));
+  $('k-eye').setAttribute('aria-label', on ? 'Ocultar clave' : 'Mostrar clave');
+  $('k-eye').title = on ? 'Ocultar clave' : 'Mostrar clave';
+}
+$('k-eye').addEventListener('click', () => { setPassVisible($('k-pass').type === 'password'); $('k-pass').focus(); });
+$('k-cancel').addEventListener('click', () => { $('keyForm').hidden = true; $('k-pass').value = ''; setPassVisible(false); });
 $('keyForm').addEventListener('submit', e => { e.preventDefault(); unlock($('k-pass').value, false); });
 $('importNo').addEventListener('click', () => { $('importBox').hidden = true; try { sessionStorage.setItem('importNo', '1'); } catch(_){} });
 $('importBtn').addEventListener('click', async () => {
