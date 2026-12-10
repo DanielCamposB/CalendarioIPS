@@ -173,6 +173,16 @@ td.zero{color:var(--muted)}
 /* Mes: conteo por persona */
 .mstats{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px 16px}
 .ms{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;font-size:.82rem}
+/* Resaltado de una persona */
+.hlbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hlbar select{flex:0 1 320px}
+.cal.hl-on .day[data-day]:not(.hl-has){opacity:.35}
+.cal.hl-on .chip:not(.hl):not(.slot-free){opacity:.55}
+.chip.hl{background:var(--accent-soft);box-shadow:0 0 0 1px var(--accent);border-radius:4px;font-weight:700;opacity:1}
+.day.hl-has{border-color:var(--accent)}
+button.ms{appearance:none;border:1px solid transparent;background:none;color:inherit;font:inherit;text-align:left;padding:6px 8px;margin:-6px -8px;border-radius:6px;cursor:pointer}
+button.ms:hover{background:var(--surface-2)}
+button.ms[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
 .ms .bar{grid-column:1/-1;height:4px;background:var(--surface-2);border-radius:2px;overflow:hidden}
 .ms .bar i{display:block;height:100%}
 
@@ -255,9 +265,15 @@ td.zero{color:var(--muted)}
       <span><i class="sw" style="background:var(--warn-soft);border:1px solid var(--warn)"></i>Sobrecupo</span>
       <span><i class="sw" style="background:var(--hol-soft);border:1px solid var(--hol)"></i>Feriado</span>
     </div>
+    <div class="hlbar">
+      <label class="inline" for="hlSel">Resaltar</label>
+      <select id="hlSel"><option value="">Todo el equipo</option></select>
+      <button class="btn ghost" id="hlClear" hidden>Quitar resaltado</button>
+      <span class="hint" id="hlInfo"></span>
+    </div>
     <div class="cal" id="cal"></div>
     <div class="panel">
-      <h2>Días presenciales en el mes</h2>
+      <h2>Días presenciales en el mes <span class="hint" style="font-weight:400">· haz clic en un nombre para resaltarlo en el calendario</span></h2>
       <div class="mstats" id="mstats"></div>
     </div>
   </section>
@@ -285,7 +301,16 @@ td.zero{color:var(--muted)}
           </div>
           <input id="f-follows-q" type="search" placeholder="Buscar colaborador…" style="width:100%;margin-bottom:6px">
           <div class="follows" id="f-follows"></div>
-          <p class="hint">Asiste automáticamente cada día que vaya cualquiera de las personas marcadas (salvo sus días o fechas sin disponibilidad).</p>
+          <label id="f-fd-wrap" style="margin-top:8px" hidden>¿Cuántos días por semana coincide?
+            <select id="f-followDays">
+              <option value="">Todos los días que vaya (automático)</option>
+              <option value="1">1 día por semana</option>
+              <option value="2">2 días por semana</option>
+              <option value="3">3 días por semana</option>
+              <option value="4">4 días por semana</option>
+            </select>
+          </label>
+          <p class="hint" id="f-fd-hint">Marca a las personas con quienes debe coincidir.</p>
         </div>
         <label>Meta de días al mes (opcional)<input id="f-target" type="number" min="0" max="23" placeholder="Ej: 6"></label>
         <div>
@@ -390,7 +415,8 @@ function status(w, s, ov = w.overrides || {}, getOv = stateOv, depth = 0){
   if (o === 'skip') return 'skip';
   const wd = weekday(s);
   if ((w.blocked||[]).includes(wd)) return 'blocked';
-  if (depth < 5 && leadersOf(w).some(id => PRESENT.has(status(state.workers[id], s, getOv(id), getOv, depth + 1)))) return 'follow';
+  // Solo quien coincide "todos los días" va automático; con N días por semana lo decide la rotación
+  if (depth < 5 && strictFollow(w) && leadersOf(w).some(id => PRESENT.has(status(state.workers[id], s, getOv(id), getOv, depth + 1)))) return 'follow';
   if ((w.fixed||[]).includes(wd)) return 'fixed';
   return 'none';
 }
@@ -404,6 +430,10 @@ function leadersOf(w){
   const f = Array.isArray(w?.follows) ? w.follows : (w?.follows ? [w.follows] : []);
   return f.filter(id => state.workers[id]);
 }
+// Coincide todos los días (sin número) = va automático con su referente
+function strictFollow(w){ return leadersOf(w).length > 0 && !w.followDays; }
+// Lunes de la semana de una fecha, para contar coincidencias por semana
+function weekKey(s){ const p = parse(s), d = new Date(p.y, p.m, p.d); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return ds(d.getFullYear(), d.getMonth(), d.getDate()); }
 function attendees(s, ws = workerList(), hol = holidays()){
   if (!isWorkday(s, hol)) return [];
   return ws.map(w => ({w, st: status(w, s)})).filter(x => PRESENT.has(x.st));
@@ -520,14 +550,14 @@ function renderCal(){
     const inP = inPeriod(s), isHol = hol.has(s);
     const at = attendees(s, ws, hol);
     const over = at.length > seats;
-    const cls = ['day', !inP && 'outp', isHol && 'hol', over && 'over', s === TODAY && 'today'].filter(Boolean).join(' ');
+    const cls = ['day', !inP && 'outp', isHol && 'hol', over && 'over', s === TODAY && 'today', state.hl && at.some(x => x.w.id === state.hl) && 'hl-has'].filter(Boolean).join(' ');
     let seatsHtml = '';
     for (let i = 0; i < Math.max(seats, at.length); i++) seatsHtml += `<i class="seat ${i < at.length ? 'on' : ''}"></i>`;
     // Una fila por puesto: ocupados con el nombre, libres como línea punteada
     const chips = isHol || !inP ? '' : Array.from({length: Math.max(seats, at.length)}, (_, i) => {
       const x = at[i], n = `<span class="pno num">${i < seats ? i + 1 : '+'}</span>`;
       if (!x) return `<span class="chip slot-free">${n}<span class="free">libre</span></span>`;
-      return `<span class="chip ${x.st === 'auto' ? 'auto' : ''} ${i >= seats ? 'slot-over' : ''}" title="${esc(x.w.name)}">${n}<i class="dot" style="background:${colorOf(x.w)};color:${colorOf(x.w)}"></i><span class="cname">${esc(x.w.name)}</span></span>`;
+      return `<span class="chip ${x.st === 'auto' ? 'auto' : ''} ${i >= seats ? 'slot-over' : ''} ${x.w.id === state.hl ? 'hl' : ''}" title="${esc(x.w.name)}">${n}<i class="dot" style="background:${colorOf(x.w)};color:${colorOf(x.w)}"></i><span class="cname">${esc(x.w.name)}</span></span>`;
     }).join('');
     html += `<button class="${cls}" data-day="${s}" ${inP ? '' : 'disabled'} aria-label="${WDL[wd]} ${d} de ${MESL[m]}: ${at.length} de ${seats} puestos">
       <div class="dtop"><span class="dnum">${d} <small>${WD[wd]}</small></span>
@@ -535,16 +565,27 @@ function renderCal(){
       ${over ? `<span class="overtag">Sobrecupo: ${at.length - seats} sin puesto</span>` : ''}
       <div class="chips">${chips}</div></button>`;
   }
+  if (state.hl && !state.workers[state.hl]) state.hl = '';
   $('cal').innerHTML = html;
+  $('cal').classList.toggle('hl-on', !!state.hl);
 
   // Conteo del mes por persona
   const counts = monthCounts(y, m, ws, hol);
   const max = Math.max(1, ...ws.map(w => Math.max(counts[w.id], w.target || 0)));
   $('mstats').innerHTML = ws.length ? ws.map(w => {
     const n = counts[w.id], t = w.target;
-    return `<div class="ms"><span>${esc(w.name)}</span><span class="num">${n}${t ? ` / ${t}` : ''}</span>
-      <span class="bar"><i style="width:${n/max*100}%;background:${colorOf(w)}"></i></span></div>`;
+    return `<button class="ms" data-hl="${w.id}" aria-pressed="${w.id === state.hl}"><span>${esc(w.name)}</span><span class="num">${n}${t ? ` / ${t}` : ''}</span>
+      <span class="bar"><i style="width:${n/max*100}%;background:${colorOf(w)}"></i></span></button>`;
   }).join('') : `<p class="hint">Aún no hay colaboradores. Agrégalos en la pestaña Colaboradores.</p>`;
+
+  // Selector de resaltado
+  const sel = $('hlSel');
+  if (document.activeElement !== sel){
+    sel.innerHTML = `<option value="">Todo el equipo</option>` + ws.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
+    sel.value = state.hl || '';
+  }
+  $('hlClear').hidden = !state.hl;
+  $('hlInfo').textContent = state.hl ? `${counts[state.hl]} día${counts[state.hl] === 1 ? '' : 's'} en ${MESL[m]}` : '';
 }
 function monthCounts(y, m, ws = workerList(), hol = holidays()){
   const c = {}; ws.forEach(w => c[w.id] = 0);
@@ -566,7 +607,7 @@ function renderPeople(){
     const outN = Object.values(w.overrides||{}).filter(v => v === 'out').length;
     return `<div class="prow"><i class="dot" style="background:${colorOf(w)};width:12px;height:12px"></i>
       <div style="min-width:0"><div class="pname">${esc(w.name)}</div>
-      <div class="pmeta">Fijos: <b>${fixed}</b> · No puede: <b>${blocked}</b>${leadersOf(w).length ? ` · Viene con: <b>${leadersOf(w).map(id => esc(state.workers[id].name)).join(', ')}</b>` : ''}${w.target ? ` · Meta: <b>${w.target}/mes</b>` : ''}${outN ? ` · <b>${outN}</b> fechas bloqueadas` : ''}</div></div>
+      <div class="pmeta">Fijos: <b>${fixed}</b> · No puede: <b>${blocked}</b>${leadersOf(w).length ? ` · Coincide con: <b>${leadersOf(w).map(id => esc(state.workers[id].name)).join(', ')}</b> (${w.followDays ? `${w.followDays} día${w.followDays > 1 ? 's' : ''}/semana` : 'todos sus días'})` : ''}${w.target ? ` · Meta: <b>${w.target}/mes</b>` : ''}${outN ? ` · <b>${outN}</b> fechas bloqueadas` : ''}</div></div>
       <div class="row" style="flex-wrap:nowrap"><button class="btn ghost" data-edit="${w.id}" ${state.readOnly?'disabled':''}>Editar</button>
       <button class="btn ghost danger" data-del="${w.id}" ${state.readOnly?'disabled':''} aria-label="Eliminar ${esc(w.name)}">Eliminar</button></div></div>`;
   }).join('') : `<div class="empty">Todavía no hay colaboradores.<br>Usa el formulario para agregar el primero.</div>`;
@@ -617,8 +658,9 @@ function renderSheet(){
   $('holBtn').disabled = state.readOnly;
   if (isHol){ $('sheetBody').innerHTML = ''; return; }
   const why = {fixed:'Día fijo', extra:'Marcado para este día', auto:'Asignado por rotación', blocked:'No puede este día de la semana', off:'No disponible en esta fecha', skip:'No va este día', none:'Disponible', follow:''};
-  const whyOf = (w, st) => st === 'follow'
-    ? `Viene con ${leadersOf(w).filter(id => PRESENT.has(status(state.workers[id], s))).map(id => state.workers[id].name).join(', ')}`
+  const withHere = w => leadersOf(w).filter(id => PRESENT.has(status(state.workers[id], s))).map(id => state.workers[id].name).join(', ');
+  const whyOf = (w, st) => st === 'follow' ? `Viene con ${withHere(w)}`
+    : PRESENT.has(st) && withHere(w) ? `${why[st]} · coincide con ${withHere(w)}`
     : why[st];
   $('sheetBody').innerHTML = ws.length ? ws.map(w => {
     const st = status(w, s), inn = PRESENT.has(st), out = st === 'blocked' || st === 'off';
@@ -657,16 +699,27 @@ function planAuto(y, m, fill){
     const goers = s => ws.filter(w => PRESENT.has(st(w, s)));
     const count = {}; ws.forEach(w => count[w.id] = 0);
     days.forEach(s => goers(s).forEach(w => count[w.id]++));
-    // Quien "viene con" otra persona no se rota por su cuenta: va cuando va su referente
-    const rotating = ws.filter(w => !leadersOf(w).length);
+    // Quien coincide "todos los días" no se rota por su cuenta: va cuando va su referente
+    const rotating = ws.filter(w => !strictFollow(w));
     const noTarget = rotating.filter(w => !w.target);
     const reserved = rotating.reduce((a,w) => a + (w.target || 0), 0);
     const fair = Math.max(1, (days.length * seats - reserved) / Math.max(1, noTarget.length));
+    const goal = w => w.target || fair;
+    // Coincidencias de la semana: días en que la persona va junto a alguno de sus referentes
+    const leaderHere = (w, s) => leadersOf(w).some(id => PRESENT.has(status(state.workers[id], s, ov[id] || {}, x => ov[x] || {})));
+    const weekDays = {}; days.forEach(s => (weekDays[weekKey(s)] ||= []).push(s));
+    const coinWeek = (w, s) => weekDays[weekKey(s)].filter(d => PRESENT.has(st(w, d)) && leaderHere(w, d)).length;
+    // Prioridad: primero quien aún necesita coincidir esta semana con un referente presente hoy,
+    // siempre que no se pase de su cuota del mes; luego quien lleva menos días respecto de su cuota
+    const score = (w, s) => {
+      const need = w.followDays && count[w.id] < Math.ceil(goal(w)) && leaderHere(w, s) && coinWeek(w, s) < w.followDays;
+      return (need ? -1 : 0) + count[w.id] / goal(w);
+    };
     for (const s of days){
       let before = goers(s);
       while (before.length < seats){
         const c = rotating.filter(w => st(w, s) === 'none' && (!w.target || count[w.id] < w.target));
-        c.sort((a,b) => count[a.id]/(a.target || fair) - count[b.id]/(b.target || fair) || hash(s+a.id) - hash(s+b.id));
+        c.sort((a,b) => score(a, s) - score(b, s) || hash(s+a.id) - hash(s+b.id));
         let placed = false;
         for (const pick of c){
           ov[pick.id][s] = 'auto';
@@ -719,12 +772,18 @@ function fillFollows(selfId, values = []){
 function countFollows(){
   const n = checkedFollows().length;
   $('f-follows-n').textContent = n ? `${n} seleccionada${n > 1 ? 's' : ''}` : 'Días propios';
+  $('f-fd-wrap').hidden = !n;
+  const fd = +$('f-followDays').value;
+  $('f-fd-hint').textContent = !n ? 'Marca a las personas con quienes debe coincidir.'
+    : fd ? `"Autoasignar mes" lo pone ${fd} día${fd > 1 ? 's' : ''} por semana junto a alguna de esas personas; el resto de sus días se reparten en la rotación, sin pasarse de su cuota del mes.`
+    : 'Va automáticamente cada día que vaya cualquiera de esas personas (salvo sus días o fechas sin disponibilidad).';
 }
 function filterFollows(){
   const q = $('f-follows-q').value.trim().toLowerCase();
   $('f-follows').querySelectorAll('label').forEach(l => l.hidden = !!q && !l.dataset.name.includes(q));
 }
 $('f-follows').addEventListener('change', countFollows);
+$('f-followDays').addEventListener('change', countFollows);
 $('f-follows-q').addEventListener('input', filterFollows);
 function resetForm(){
   editing = null; formDates = []; $('wform').reset();
@@ -734,7 +793,7 @@ function resetForm(){
 function loadForm(id){
   const w = state.workers[id]; if (!w) return;
   editing = id; $('f-name').value = w.name; $('f-target').value = w.target || '';
-  $('f-follows-q').value = ''; fillFollows(id, leadersOf(w));
+  $('f-follows-q').value = ''; $('f-followDays').value = w.followDays ? String(w.followDays) : ''; fillFollows(id, leadersOf(w));
   $('f-fixed').querySelectorAll('input').forEach(i => i.checked = (w.fixed||[]).includes(+i.value));
   $('f-blocked').querySelectorAll('input').forEach(i => i.checked = (w.blocked||[]).includes(+i.value));
   formDates = Object.entries(w.overrides||{}).filter(([,v]) => v === 'out').map(([k]) => k);
@@ -770,7 +829,7 @@ $('wform').addEventListener('submit', e => {
   let color = prev?.color; if (color == null){ color = 0; while (used.has(color) && color < 12) color++; color %= 12; }
   const t = parseInt($('f-target').value, 10);
   const data = { name, color, order: prev?.order ?? Date.now(), fixed: picked($('f-fixed')), blocked: picked($('f-blocked')),
-    target: Number.isFinite(t) && t > 0 ? t : null, follows: checkedFollows(), overrides: ov };
+    target: Number.isFinite(t) && t > 0 ? t : null, follows: checkedFollows(), followDays: checkedFollows().length && +$('f-followDays').value || null, overrides: ov };
   const id = editing || ('w' + Date.now().toString(36) + Math.random().toString(36).slice(2,6));
   putWorker(id, data);
   toast(editing ? 'Cambios guardados.' : `${name} agregado.`);
@@ -1119,6 +1178,17 @@ $('exportPdfBtn').addEventListener('click', () => {
   if (!workerList().length){ toast('Primero agrega colaboradores.'); return; }
   saveFile(buildPdf($('expScope').value), exportName('pdf'), 'PDF');
 });
+
+// ---------- Resaltar a una persona ----------
+function setHighlight(id, scroll){
+  state.hl = id || '';
+  renderCal();
+  if (scroll && state.hl) document.querySelector('.hlbar').scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+$('hlSel').addEventListener('change', e => setHighlight(e.target.value, false));
+$('hlClear').addEventListener('click', () => setHighlight('', false));
+// Clic en un nombre del conteo: resalta (o quita el resaltado si ya estaba)
+$('mstats').addEventListener('click', e => { const b = e.target.closest('[data-hl]'); if (b) setHighlight(b.dataset.hl === state.hl ? '' : b.dataset.hl, true); });
 
 // ---------- Clave de edición (modo Supabase) ----------
 async function unlock(pass, silent){
