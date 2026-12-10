@@ -10,6 +10,16 @@ Calendario de asistencia presencial para el equipo IPS. Permite registrar colabo
 - **Resumen anual:** días presenciales por colaborador y mes.
 - **Exportar a Excel:** hojas "Por día" (Puesto 1…N), una por mes con X en los días que asiste, y un resumen.
 
+## Base de datos compartida (Supabase)
+
+La página lee y guarda los datos en Supabase (configurado en `SUPABASE` dentro de `asistencia.html`):
+
+- Cualquiera con el enlace ve el calendario y puede exportarlo.
+- Para modificar hay que presionar **Editar** e ingresar la clave de edición.
+- El esquema está en [`supabase/calendario.sql`](supabase/calendario.sql); al final del archivo está cómo crear o cambiar la clave.
+
+Si la conexión no está configurada, la página funciona en modo local (datos solo en el navegador).
+
 ## Uso
 
 Abre `asistencia.html` en el navegador, o levántalo en localhost con Node:

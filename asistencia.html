@@ -174,8 +174,26 @@ td.zero{color:var(--muted)}
       <h1>Asistencia presencial IPS</h1>
       <p class="sub" id="periodLine">Cargando…</p>
     </div>
-    <span class="badge" id="modeBadge">Conectando…</span>
+    <div class="row" style="align-items:center">
+      <span class="badge" id="modeBadge">Conectando…</span>
+      <button class="btn" id="editBtn" hidden>Editar</button>
+    </div>
   </header>
+  <form class="panel" id="keyForm" hidden autocomplete="off">
+    <div class="row">
+      <label style="flex:1 1 220px">Clave de edición<input type="password" id="k-pass" autocomplete="current-password" required></label>
+      <button class="btn primary" type="submit">Entrar a editar</button>
+      <button class="btn ghost" type="button" id="k-cancel">Cancelar</button>
+    </div>
+    <p class="hint">Sin clave puedes ver el calendario y exportarlo, pero no modificarlo.</p>
+  </form>
+  <div class="panel" id="importBox" hidden>
+    <div class="row" style="align-items:center">
+      <p style="margin:0;flex:1 1 260px">Este navegador tiene <b id="importN"></b> colaboradores guardados localmente. ¿Copiarlos a la base compartida? Reemplaza a los colaboradores con el mismo registro y la configuración.</p>
+      <button class="btn primary" id="importBtn">Copiar a la base compartida</button>
+      <button class="btn ghost" id="importNo">Ahora no</button>
+    </div>
+  </div>
 
   <nav class="tabs" role="tablist">
     <button class="tab" role="tab" id="t-cal" aria-selected="true" data-tab="cal">Calendario</button>
@@ -200,7 +218,8 @@ td.zero{color:var(--muted)}
         <option value="month">Mes visible</option>
         <option value="period">Período completo</option>
       </select>
-      <button class="btn" id="exportBtn">Exportar calendario a Excel</button>
+      <button class="btn" id="exportBtn">Exportar a Excel</button>
+      <button class="btn" id="exportPdfBtn">Exportar a PDF</button>
     </div>
     <div id="confirmBox"></div>
     <div class="legend">
@@ -295,6 +314,8 @@ td.zero{color:var(--muted)}
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 (() => {
 const WD = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
@@ -369,25 +390,64 @@ function queue(key, fn){ chains[key] = (chains[key] || Promise.resolve()).then(f
 function saveLocal(){ try { localStorage.setItem(LSKEY, JSON.stringify({workers: state.workers, config: state.config})); } catch(e){} }
 function loadLocal(){ try { const d = JSON.parse(localStorage.getItem(LSKEY) || 'null'); if (d){ state.workers = d.workers || {}; state.config = {...state.config, ...d.config}; } } catch(e){} }
 
+// ---------- Supabase (base compartida) ----------
+// Completa con los datos de tu proyecto: Project Settings → API.
+const SUPABASE = { url: 'https://fnzlqhuewutawrrwwqyk.supabase.co', key: 'sb_publishable_UbQOejJHKMSWxQ1ABces2w_nuvd-aBN' };
+let sb = null, sbKey = '';
+const SB_KEYSTORE = 'asistencia-ips-clave';
+async function sbCall(fn, args){
+  const { error } = await sb.rpc(fn, { p_clave: sbKey, ...args });
+  if (error) throw (error.code === '28000' ? {code: 'bad_key'} : error);
+}
+async function sbLoad(){
+  const [w, c] = await Promise.all([
+    sb.from('calendario_colaboradores').select('id,data'),
+    sb.from('calendario_config').select('data').eq('id', 'main').maybeSingle(),
+  ]);
+  if (w.error || c.error) throw (w.error || c.error);
+  const workers = {}; w.data.forEach(r => workers[r.id] = r.data);
+  state.workers = workers;
+  if (c.data) state.config = {...state.config, ...c.data.data};
+}
+let sbReloadT;
+function sbScheduleReload(){ clearTimeout(sbReloadT); sbReloadT = setTimeout(() => sbLoad().then(render).catch(() => {}), 400); }
+
+function guardRead(){
+  if (!state.readOnly) return false;
+  toast(state.mode === 'supabase' ? 'Para modificar, haz clic en "Editar" e ingresa la clave.' : 'Tienes acceso de solo lectura.');
+  return true;
+}
 async function putWorker(id, data){
+  if (guardRead()) return;
   state.workers[id] = data; render();
+  if (sb){ try { await queue('w/'+id, () => sbCall('calendario_guardar_colaborador', {p_id: id, p_data: data})); } catch(e){ handleWriteError(e); } return; }
   if (!db){ saveLocal(); return; }
   try { await queue('w/'+id, () => db.collection('workers').doc(id).set(data)); }
   catch(e){ handleWriteError(e); }
 }
 async function removeWorker(id){
+  if (guardRead()) return;
   delete state.workers[id]; render();
+  if (sb){ try { await queue('w/'+id, () => sbCall('calendario_borrar_colaborador', {p_id: id})); } catch(e){ handleWriteError(e); } return; }
   if (!db){ saveLocal(); return; }
   try { await queue('w/'+id, () => db.collection('workers').doc(id).delete()); }
   catch(e){ handleWriteError(e); }
 }
 async function putConfig(c){
+  if (guardRead()) return;
   state.config = c; render();
+  if (sb){ try { await queue('config', () => sbCall('calendario_guardar_config', {p_data: c})); } catch(e){ handleWriteError(e); } return; }
   if (!db){ saveLocal(); return; }
   try { await queue('config', () => db.doc('config/main').set(c)); }
   catch(e){ handleWriteError(e); }
 }
 function handleWriteError(e){
+  if (e && e.code === 'bad_key'){
+    sbKey = ''; try { sessionStorage.removeItem(SB_KEYSTORE); } catch(_){}
+    state.readOnly = true; toast('La clave no es válida. Los cambios no se guardaron.');
+    sbLoad().then(render).catch(() => render()); return;
+  }
+  if (sb){ toast('No se pudo guardar en la base compartida. Revisa tu conexión.'); sbLoad().then(render).catch(() => {}); return; }
   if (e && e.code === 'invalid_argument'){ state.readOnly = true; toast('Tienes acceso de solo lectura: los cambios no se guardaron.'); render(); }
   else if (e && e.code === 'quota_exceeded') toast('Se alcanzó el límite de almacenamiento. Elimina colaboradores antiguos.');
   else toast('No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.');
@@ -406,8 +466,13 @@ function render(){
   if (!state.view) state.view = initialView();
   const c = cfg();
   $('periodLine').textContent = `Período: ${fmtLong(c.start)} al ${fmtLong(c.end)} · ${c.seats} puestos disponibles`;
-  $('modeBadge').textContent = state.mode === 'db' ? (state.readOnly ? 'Solo lectura' : 'Compartido · se guarda en línea')
+  $('modeBadge').textContent = state.mode === 'supabase' ? (state.readOnly ? 'Compartido · solo lectura' : 'Compartido · editando')
+    : state.mode === 'db' ? (state.readOnly ? 'Solo lectura' : 'Compartido · se guarda en línea')
     : state.mode === 'local' ? 'Guardado solo en este navegador' : 'Conectando…';
+  $('editBtn').hidden = state.mode !== 'supabase';
+  $('editBtn').textContent = state.readOnly ? 'Editar' : 'Salir de edición';
+  ['exportBtn','exportPdfBtn'].forEach(id => $(id).disabled = false);
+  document.querySelectorAll('#cform input, #cform button, #wform input, #wform button, #addRange').forEach(el => { if (el.id !== 'f-follows-q') el.disabled = state.readOnly; });
   ['autoBtn','clearAuto','saveBtn'].forEach(id => $(id).disabled = state.readOnly);
   renderCal(); renderPeople(); renderSummary();
   if (openDay) renderSheet();
@@ -822,7 +887,8 @@ function porDiaSheet(months, ws, hol){
     const at = attendees(s, ws, hol);
     rows.push([...lead, ...seatCols.map((_, k) => ({v: at[k] ? at[k].w.name : '', s: k < seats ? XS.name(band) : XS.over}))]);
   }));
-  return styledSheet(rows, [12, 11, ...seatCols.map(() => 20)], merges);
+  const nameW = Math.min(42, Math.max(20, ...ws.map(w => w.name.length + 2)));
+  return styledSheet(rows, [12, 11, ...seatCols.map(() => nameW)], merges);
 }
 function resumenSheet(months, ws, hol){
   const counts = months.map(({y, m}) => monthCounts(y, m, ws, hol));
@@ -840,45 +906,259 @@ function resumenSheet(months, ws, hol){
   rows.push([{v:'Total', s:XS.footL}, ...counts.map(c => ({v:Object.values(c).reduce((a,b) => a+b, 0), s:XS.foot})), {v:counts.reduce((a,c) => a + Object.values(c).reduce((x,y) => x+y, 0), 0), s:XS.foot}]);
   return styledSheet(rows, [24, ...months.map(() => 9), 9], [{s:{r:0,c:0}, e:{r:0,c:lastC}}, {s:{r:1,c:0}, e:{r:1,c:lastC}}]);
 }
+// Semanas (lunes a viernes) de un mes: arreglo de 5 fechas o null
+function weeksOf(y, m){
+  const weeks = []; let wk = null;
+  for (let d = 1; d <= dim(y,m); d++){
+    const s = ds(y,m,d), wd = weekday(s);
+    if (wd === 0 || wd === 6) continue;
+    if (!wk || wd === 1){ wk = [null,null,null,null,null]; weeks.push(wk); }
+    wk[wd - 1] = s;
+  }
+  return weeks;
+}
+// Pestaña "Calendario": la misma grilla Lun–Vie de la página, un bloque por mes
+function calendarSheet(months, ws, hol){
+  const seats = cfg().seats;
+  const slots = s => Math.max(seats, attendees(s, ws, hol).length);
+  const maxName = Math.max(18, ...ws.map(w => w.name.length));
+  const nameW = Math.min(42, maxName + 2);
+  const rows = [], merges = [];
+  const blank = {v:'', s:{fill:{fgColor:{rgb:XC.white}}}};
+  const dayHead = { font:{bold:true, sz:12, color:{rgb:XC.white}}, fill:{fgColor:{rgb:XC.blue}}, alignment:{vertical:'center'}, border:xBorder };
+  const dayHeadR = { ...dayHead, font:{bold:false, sz:10, color:{rgb:XC.white}}, alignment:{horizontal:'right', vertical:'center'} };
+  const numS = { font:{sz:9, color:{rgb:XC.muted}}, alignment:{horizontal:'right', vertical:'top'}, border:xBorder, fill:{fgColor:{rgb:XC.white}} };
+  const nameS = { font:{color:{rgb:XC.ink}}, alignment:{vertical:'top', wrapText:true}, border:xBorder, fill:{fgColor:{rgb:XC.white}} };
+  const autoS = { ...nameS, font:{color:{rgb:XC.muted}} };
+  const freeS = { ...nameS, font:{color:{rgb:'B8C4D3'}} };
+  const outS = { fill:{fgColor:{rgb:'F1F4F8'}}, border:xBorder };
+  const heights = [];
+  months.forEach(({y, m}, mi) => {
+    if (mi) { rows.push([]); heights.push(14); }
+    const r0 = rows.length;
+    rows.push([{v:`Asistencia presencial IPS · ${MESL[m][0].toUpperCase() + MESL[m].slice(1)} ${y}`, s:XS.title}]); heights.push(26);
+    merges.push({s:{r:r0,c:0}, e:{r:r0,c:9}});
+    rows.push([{v:`${seats} puestos disponibles · en gris, asignado por rotación`, s:XS.sub}]); heights.push(18);
+    merges.push({s:{r:r0+1,c:0}, e:{r:r0+1,c:9}});
+    const dows = ['Lunes','Martes','Miércoles','Jueves','Viernes'];
+    const hr = rows.length;
+    rows.push(dows.flatMap(d => [{v:d.toUpperCase(), s:{...XS.head, fill:{fgColor:{rgb:XC.ink}}}}, {v:'', s:{...XS.head, fill:{fgColor:{rgb:XC.ink}}}}])); heights.push(20);
+    dows.forEach((_, i) => merges.push({s:{r:hr,c:i*2}, e:{r:hr,c:i*2+1}}));
+    weeksOf(y, m).forEach(week => {
+      const n = Math.max(...week.map(s => s && inPeriod(s) && !hol.has(s) ? slots(s) : seats));
+      const head = [], body = Array.from({length: n}, () => []);
+      week.forEach((s, i) => {
+        if (!s || !inPeriod(s)){
+          head.push({v:'', s:outS}, {v:'', s:outS});
+          body.forEach(r => r.push({v:'', s:outS}, {v:'', s:outS}));
+          return;
+        }
+        const d = parse(s).d;
+        if (hol.has(s)){
+          head.push({v:d, s:{...dayHead, fill:{fgColor:{rgb:XC.holInk}}}}, {v:'Feriado', s:{...dayHeadR, fill:{fgColor:{rgb:XC.holInk}}}});
+          body.forEach((r, k) => r.push({v:'', s:{...outS, fill:{fgColor:{rgb:XC.hol}}}}, {v: k === 0 ? 'Feriado' : '', s:{...XS.hol, alignment:{horizontal:'left'}}}));
+          return;
+        }
+        const at = attendees(s, ws, hol);
+        const over = at.length > seats;
+        head.push({v:d, s: over ? {...dayHead, fill:{fgColor:{rgb:XC.warnInk}}} : dayHead},
+                  {v:`${at.length}/${seats}`, s: over ? {...dayHeadR, fill:{fgColor:{rgb:XC.warnInk}}} : dayHeadR});
+        body.forEach((r, k) => {
+          const x = at[k];
+          if (k >= slots(s)) return r.push({v:'', s:outS}, {v:'', s:outS});
+          const no = k < seats ? k + 1 : '+';
+          if (!x) return r.push({v:no, s:numS}, {v:'libre', s:freeS});
+          r.push({v:no, s: k >= seats ? {...numS, font:{sz:9, bold:true, color:{rgb:XC.warnInk}}} : numS},
+                 {v:x.w.name, s: k >= seats ? {...nameS, font:{bold:true, color:{rgb:XC.warnInk}}} : x.st === 'auto' ? autoS : nameS});
+        });
+      });
+      rows.push(head); heights.push(22);
+      body.forEach(r => { rows.push(r); heights.push(18); });
+    });
+  });
+  const sh = styledSheet(rows, Array.from({length: 5}, () => [4, nameW]).flat(), merges);
+  sh['!rows'] = heights.map(hpt => ({hpt}));
+  sh['!margins'] = {left:0.3, right:0.3, top:0.4, bottom:0.4, header:0.2, footer:0.2};
+  return sh;
+}
 function buildWorkbook(scope){
   const ws = workerList(), hol = holidays(), wb = XLSX.utils.book_new();
   const months = scope === 'period' ? monthsInPeriod() : [state.view];
+  XLSX.utils.book_append_sheet(wb, calendarSheet(months, ws, hol), 'Calendario');
   XLSX.utils.book_append_sheet(wb, porDiaSheet(months, ws, hol), 'Por día');
   months.forEach(({y, m}) => XLSX.utils.book_append_sheet(wb, monthSheet(y, m, ws, hol), `${MES[m]}-${String(y).slice(2)}`));
   XLSX.utils.book_append_sheet(wb, resumenSheet(months, ws, hol), 'Resumen');
   return wb;
 }
+
+// ---------- Exportar a PDF (una página horizontal por mes) ----------
+function buildPdf(scope){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({orientation:'landscape', unit:'mm', format:'a4'});
+  const ws = workerList(), hol = holidays(), seats = cfg().seats;
+  const months = scope === 'period' ? monthsInPeriod() : [state.view];
+  const W = 297, H = 210, M = 10, gap = 2, colW = (W - 2*M - 4*gap) / 5;
+  const BLUE = [11,92,173], INK = [18,35,58], MUTED = [90,106,128], LINE = [201,213,227], WARN = [179,38,30], HOL = [253,241,216], HOLINK = [138,90,0];
+  const fit = (t, w) => { if (doc.getTextWidth(t) <= w) return t; while (t.length > 1 && doc.getTextWidth(t + '…') > w) t = t.slice(0, -1); return t + '…'; };
+  months.forEach(({y, m}, mi) => {
+    if (mi) doc.addPage();
+    const weeks = weeksOf(y, m);
+    const maxN = Math.max(seats, ...weeks.flat().filter(s => s && inPeriod(s) && !hol.has(s)).map(s => attendees(s, ws, hol).length));
+    // Alto de línea según cuántas filas hay que meter en la página
+    const top = M + 16, avail = H - top - M - (weeks.length - 1) * gap;
+    const lineH = Math.min(5, (avail / weeks.length - 7) / maxN);
+    const fs = Math.max(5.5, Math.min(8.5, lineH * 2.1));
+    const blockH = 7 + maxN * lineH + 1.5;
+    doc.setTextColor(...BLUE); doc.setFont('helvetica','bold'); doc.setFontSize(15);
+    doc.text(`Asistencia presencial IPS · ${MESL[m][0].toUpperCase() + MESL[m].slice(1)} ${y}`, M, M + 5);
+    doc.setTextColor(...MUTED); doc.setFont('helvetica','normal'); doc.setFontSize(9);
+    doc.text(`${seats} puestos disponibles`, M, M + 10);
+    ['Lunes','Martes','Miércoles','Jueves','Viernes'].forEach((d, i) => {
+      doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(...MUTED);
+      doc.text(d.toUpperCase(), M + i*(colW+gap) + 1, top - 1.5);
+    });
+    weeks.forEach((week, wi) => {
+      const by = top + wi * (blockH + gap);
+      week.forEach((s, i) => {
+        const bx = M + i*(colW+gap);
+        if (!s || !inPeriod(s)) return;
+        const isHol = hol.has(s), at = isHol ? [] : attendees(s, ws, hol), over = at.length > seats;
+        doc.setDrawColor(...LINE); doc.setLineWidth(0.25);
+        if (isHol){ doc.setFillColor(...HOL); doc.roundedRect(bx, by, colW, blockH, 1.5, 1.5, 'FD'); }
+        else doc.roundedRect(bx, by, colW, blockH, 1.5, 1.5, 'S');
+        doc.setFillColor(...(isHol ? HOLINK : over ? WARN : BLUE));
+        doc.roundedRect(bx, by, colW, 6, 1.5, 1.5, 'F'); doc.rect(bx, by + 3, colW, 3, 'F');
+        doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(9.5);
+        doc.text(String(parse(s).d), bx + 2, by + 4.3);
+        doc.setFont('helvetica','normal'); doc.setFontSize(8);
+        doc.text(isHol ? 'Feriado' : `${at.length}/${seats}`, bx + colW - 2, by + 4.3, {align:'right'});
+        if (isHol) return;
+        const n = Math.max(seats, at.length);
+        for (let k = 0; k < n; k++){
+          const ty = by + 7 + (k + 0.75) * lineH, x = at[k];
+          doc.setFontSize(fs * 0.85); doc.setTextColor(...MUTED); doc.setFont('helvetica','normal');
+          doc.text(k < seats ? String(k + 1) : '+', bx + 4, ty, {align:'right'});
+          if (!x){
+            doc.setDrawColor(...LINE); doc.setLineDashPattern([0.6, 0.6], 0);
+            doc.line(bx + 6, ty - lineH*0.25, bx + colW - 2, ty - lineH*0.25); doc.setLineDashPattern([], 0);
+            continue;
+          }
+          doc.setFontSize(fs);
+          if (k >= seats){ doc.setTextColor(...WARN); doc.setFont('helvetica','bold'); }
+          else doc.setTextColor(...(x.st === 'auto' ? MUTED : INK));
+          doc.text(fit(x.w.name, colW - 8), bx + 6, ty);
+        }
+      });
+    });
+    doc.setFontSize(7); doc.setTextColor(...MUTED); doc.setFont('helvetica','normal');
+    doc.text(`Generado el ${fmtLong(TODAY)}`, W - M, H - 5, {align:'right'});
+  });
+  return doc.output('blob');
+}
+
+// ---------- Guardar archivo ----------
 let downloads;
-$('exportBtn').addEventListener('click', async () => {
-  if (!window.XLSX){ toast('No se pudo cargar el generador de Excel. Revisa tu conexión y recarga la página.'); return; }
-  if (!workerList().length){ toast('Primero agrega colaboradores.'); return; }
-  const scope = $('expScope').value, {y, m} = state.view;
-  const filename = scope === 'period'
-    ? `Asistencia IPS ${fmtLong(cfg().start)} al ${fmtLong(cfg().end)}.xlsx`
-    : `Asistencia IPS ${MESL[m]} ${y}.xlsx`;
-  const buf = XLSX.write(buildWorkbook(scope), {bookType: 'xlsx', type: 'array'});
-  const blob = new Blob([buf], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+async function saveFile(blob, filename, label){
   if (downloads === undefined){ try { downloads = window.claude?.use ? await window.claude.use('downloads') : null; } catch(e){ downloads = null; } }
   if (downloads){
-    try { await downloads.save({filename, data: blob}); toast('Excel descargado.'); }
+    try { await downloads.save({filename, data: blob}); toast(`${label} descargado.`); }
     catch(e){
       if (e?.code === 'declined') return;
       if (e?.code === 'rate_limited') toast('Ya hay una descarga pendiente de confirmar.');
-      else toast('No se pudo descargar el Excel en esta vista.');
+      else toast(`No se pudo descargar el ${label} en esta vista.`);
     }
     return;
   }
-  // Archivo abierto directo en el navegador (fuera de Claude)
+  // Archivo abierto directo en el navegador o en localhost
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function exportName(ext){
+  const {y, m} = state.view;
+  return $('expScope').value === 'period'
+    ? `Asistencia IPS ${fmtLong(cfg().start)} al ${fmtLong(cfg().end)}.${ext}`
+    : `Asistencia IPS ${MESL[m]} ${y}.${ext}`;
+}
+$('exportBtn').addEventListener('click', () => {
+  if (!window.XLSX){ toast('No se pudo cargar el generador de Excel. Revisa tu conexión y recarga la página.'); return; }
+  if (!workerList().length){ toast('Primero agrega colaboradores.'); return; }
+  const buf = XLSX.write(buildWorkbook($('expScope').value), {bookType: 'xlsx', type: 'array'});
+  saveFile(new Blob([buf], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}), exportName('xlsx'), 'Excel');
+});
+$('exportPdfBtn').addEventListener('click', () => {
+  if (!window.jspdf){ toast('No se pudo cargar el generador de PDF. Revisa tu conexión y recarga la página.'); return; }
+  if (!workerList().length){ toast('Primero agrega colaboradores.'); return; }
+  saveFile(buildPdf($('expScope').value), exportName('pdf'), 'PDF');
+});
+
+// ---------- Clave de edición (modo Supabase) ----------
+async function unlock(pass, silent){
+  const { data, error } = await sb.rpc('calendario_clave_ok', {p_clave: pass});
+  if (error || !data){ if (!silent) toast(error ? 'No se pudo verificar la clave.' : 'Clave incorrecta.'); try { sessionStorage.removeItem(SB_KEYSTORE); } catch(_){} return; }
+  sbKey = pass; state.readOnly = false;
+  try { sessionStorage.setItem(SB_KEYSTORE, pass); } catch(_){}
+  $('keyForm').hidden = true; $('k-pass').value = '';
+  if (!silent) toast('Modo edición activado.');
+  render(); offerImport();
+}
+function offerImport(){
+  let local = null; try { local = JSON.parse(localStorage.getItem(LSKEY) || 'null'); } catch(_){}
+  const n = Object.keys(local?.workers || {}).length;
+  let dismissed = false; try { dismissed = sessionStorage.getItem('importNo') === '1'; } catch(_){}
+  $('importBox').hidden = !n || dismissed;
+  $('importN').textContent = n;
+}
+$('editBtn').addEventListener('click', () => {
+  if (!state.readOnly){
+    sbKey = ''; state.readOnly = true; try { sessionStorage.removeItem(SB_KEYSTORE); } catch(_){}
+    $('importBox').hidden = true; render(); toast('Saliste del modo edición.'); return;
+  }
+  $('keyForm').hidden = false; $('k-pass').focus();
+});
+$('k-cancel').addEventListener('click', () => { $('keyForm').hidden = true; $('k-pass').value = ''; });
+$('keyForm').addEventListener('submit', e => { e.preventDefault(); unlock($('k-pass').value, false); });
+$('importNo').addEventListener('click', () => { $('importBox').hidden = true; try { sessionStorage.setItem('importNo', '1'); } catch(_){} });
+$('importBtn').addEventListener('click', async () => {
+  let local = null; try { local = JSON.parse(localStorage.getItem(LSKEY) || 'null'); } catch(_){}
+  if (!local || state.readOnly) return;
+  $('importBtn').disabled = true;
+  try {
+    for (const [id, w] of Object.entries(local.workers || {})) await sbCall('calendario_guardar_colaborador', {p_id: id, p_data: w});
+    if (local.config) await sbCall('calendario_guardar_config', {p_data: {...state.config, ...local.config}});
+    await sbLoad(); state.view = null; render();
+    $('importBox').hidden = true; try { sessionStorage.setItem('importNo', '1'); } catch(_){}
+    toast('Datos copiados a la base compartida.');
+  } catch(e){ handleWriteError(e); }
+  $('importBtn').disabled = false;
 });
 
 // ---------- Arranque ----------
 resetForm();
 render();
 (async () => {
+  if (SUPABASE.url && SUPABASE.key && window.supabase){
+    sb = window.supabase.createClient(SUPABASE.url, SUPABASE.key);
+    state.mode = 'supabase'; state.readOnly = true; render();
+    try { await sbLoad(); } catch(e){ toast('No se pudo conectar a la base compartida.'); }
+    state.view = null; render();
+    sb.channel('calendario')
+      .on('postgres_changes', {event: '*', schema: 'public', table: 'calendario_colaboradores'}, sbScheduleReload)
+      .on('postgres_changes', {event: '*', schema: 'public', table: 'calendario_config'}, sbScheduleReload)
+      .subscribe();
+    // Recupera la clave de esta pestaña si ya se había ingresado
+    let saved = ''; try { saved = sessionStorage.getItem(SB_KEYSTORE) || ''; } catch(_){}
+    if (saved) unlock(saved, true);
+    return;
+  }
+  if (SUPABASE.url && !window.supabase){
+    // La librería no cargó (red bloqueada o sin internet): se avisa en vez de pasar en silencio a modo local
+    state.mode = 'local'; loadLocal(); state.view = null; render();
+    $('modeBadge').textContent = 'Sin conexión a la base compartida · guardado solo en este navegador';
+    toast('No se pudo cargar la conexión a la base compartida. Revisa tu internet y recarga la página.');
+    return;
+  }
   try { db = window.claude?.use ? await window.claude.use('db') : null; } catch(e){ db = null; }
   if (!db){ state.mode = 'local'; loadLocal(); state.view = null; render(); return; }
   state.mode = 'db'; render();

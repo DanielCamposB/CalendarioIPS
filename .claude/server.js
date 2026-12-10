@@ -9,7 +9,7 @@ http.createServer((req, res) => {
   if (!file.startsWith(root) || file.includes(`${path.sep}.`)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end('No encontrado'); }
-    res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
+    res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
     res.end(data);
   });
 }).listen(port, () => console.log(`Calendario IPS en http://localhost:${port}`));
