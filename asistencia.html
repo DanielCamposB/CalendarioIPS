@@ -154,6 +154,10 @@ label.inline{flex-direction:row;align-items:center;color:var(--muted)}
 .eye:hover{color:var(--ink);background:var(--surface-2)}
 .eye .eye-off{display:none}
 .eye[aria-pressed="true"] .eye-off{display:inline}
+/* Solo lectura (sin clave): únicamente el calendario */
+body.reader #t-people, body.reader #t-sum, body.reader #autoBtn, body.reader #clearAuto, body.reader #confirmBox, body.reader #monthPanel{display:none}
+body.reader .day[data-day]{cursor:default}
+body.reader .day[data-day]:hover{border-color:var(--line)}
 #wform.is-manual .rot-only{display:none}
 .manualbox{border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--surface-2);display:flex;flex-direction:column;gap:6px}
 #f-mode button[aria-checked="true"]{background:var(--accent-soft);color:var(--accent)}
@@ -317,7 +321,7 @@ button.ms[aria-pressed="true"]{border-color:var(--accent);background:var(--accen
       <span class="hint" id="hlInfo"></span>
     </div>
     <div class="cal" id="cal"></div>
-    <div class="panel">
+    <div class="panel" id="monthPanel">
       <h2>Días presenciales en el mes <span class="hint" style="font-weight:400">· haz clic en un nombre para resaltarlo en el calendario</span></h2>
       <div class="mstats" id="mstats"></div>
     </div>
@@ -624,6 +628,11 @@ function render(){
     : state.mode === 'db' ? (state.readOnly ? 'Solo lectura' : 'Compartido · se guarda en línea')
     : state.mode === 'local' ? 'Guardado solo en este navegador' : 'Conectando…';
   $('editBtn').hidden = state.mode !== 'supabase';
+  // Sin clave en la base compartida: se muestra solo el calendario
+  const reader = state.readOnly && (state.mode === 'supabase' || state.mode === 'db');
+  document.body.classList.toggle('reader', reader);
+  if (reader && $('t-cal').getAttribute('aria-selected') !== 'true') $('t-cal').click();
+  if (reader && openDay) closeSheet();
   $('editBtn').textContent = state.readOnly ? 'Editar' : 'Salir de edición';
   ['exportBtn','exportPdfBtn'].forEach(id => $(id).disabled = false);
   document.querySelectorAll('#cform input, #cform button, #wform input, #wform button, #addRange').forEach(el => { if (el.id !== 'f-follows-q') el.disabled = state.readOnly; });
@@ -1027,7 +1036,7 @@ $('autoBtn').addEventListener('click', () => {
   $('noAuto').onclick = () => $('confirmBox').innerHTML = '';
 });
 $('clearAuto').addEventListener('click', () => applyAuto(false));
-$('cal').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b && !b.disabled){ openDay = b.dataset.day; $('overlay').hidden = false; renderSheet(); $('closeSheet').focus(); } });
+$('cal').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b && !b.disabled && !document.body.classList.contains('reader')){ openDay = b.dataset.day; $('overlay').hidden = false; renderSheet(); $('closeSheet').focus(); } });
 function closeSheet(){ $('overlay').hidden = true; openDay = null; }
 $('closeSheet').addEventListener('click', closeSheet);
 $('overlay').addEventListener('click', e => { if (e.target.id === 'overlay') closeSheet(); });
