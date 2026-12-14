@@ -140,6 +140,13 @@ label.inline{flex-direction:row;align-items:center;color:var(--muted)}
 .wd-pick.neg input:checked + span{background:var(--warn);color:var(--surface);border-color:var(--warn)}
 .wd-pick input:focus-visible + span{outline:2px solid var(--accent);outline-offset:2px}
 .hint{color:var(--muted);font-size:.8rem;margin:0}
+.rplist{display:flex;flex-direction:column;max-height:420px;overflow-y:auto}
+.rprow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.rprow:last-child{border-bottom:0}
+.rprow .rpname{font-weight:600;overflow-wrap:anywhere}
+.rprow .rpmeta{font-size:.8rem;color:var(--muted)}
+.tag{display:inline-block;font-size:.7rem;padding:1px 6px;border-radius:99px;background:var(--surface-2);color:var(--muted);border:1px solid var(--line);margin-left:6px;font-weight:500;vertical-align:1px}
+.tag.manual{background:var(--accent-soft);color:var(--accent);border-color:transparent}
 .passwrap{position:relative;display:block}
 .passwrap input{width:100%;padding-right:40px}
 .eye{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:34px;height:30px;border:0;border-radius:4px;background:none;color:var(--muted);cursor:pointer;display:grid;place-items:center}
@@ -398,6 +405,16 @@ button.ms[aria-pressed="true"]{border-color:var(--accent);background:var(--accen
           </div>
           <div><button class="btn" type="submit">Guardar configuración</button></div>
         </form>
+        <section class="panel" id="restorePanel" aria-labelledby="restoreTitle">
+          <h2 id="restoreTitle">Puntos de restauración</h2>
+          <p class="hint">Copias completas del calendario (colaboradores y configuración). Se crea una automáticamente antes de <b>Autoasignar mes</b>, <b>Quitar autoasignación</b>, copiar datos locales y restaurar.</p>
+          <form class="row" id="rpForm" autocomplete="off">
+            <label style="flex:1 1 220px">Nombre del punto<input id="rp-label" maxlength="100" placeholder="Ej: Calendario aprobado diciembre"></label>
+            <button class="btn" type="submit" id="rp-create">Crear punto de restauración</button>
+          </form>
+          <div id="rpConfirm"></div>
+          <div class="rplist" id="rpList"><p class="hint">Cargando…</p></div>
+        </section>
       </div>
     </div>
   </section>
@@ -587,7 +604,7 @@ function render(){
   ['exportBtn','exportPdfBtn'].forEach(id => $(id).disabled = false);
   document.querySelectorAll('#cform input, #cform button, #wform input, #wform button, #addRange').forEach(el => { if (el.id !== 'f-follows-q') el.disabled = state.readOnly; });
   ['autoBtn','clearAuto','saveBtn'].forEach(id => $(id).disabled = state.readOnly);
-  renderCal(); renderPeople(); renderSummary();
+  renderCal(); renderPeople(); renderSummary(); renderRestorePoints();
   if (openDay) renderSheet();
 }
 function fmtLong(s){ const p = parse(s); return `${pad(p.d)}-${pad(p.m+1)}-${p.y}`; }
@@ -815,6 +832,9 @@ function planAuto(y, m, fill){
 }
 async function applyAuto(fill){
   const {y, m} = state.view;
+  if (guardRead()) return;
+  // Punto de restauración antes de tocar la rotación; si no se puede guardar, no se sigue
+  if (!(await createRestorePoint(`Antes de ${fill ? 'autoasignar' : 'quitar la autoasignación de'} ${MESL[m]} ${y}`, true))) return;
   const {ws, ov, added} = planAuto(y, m, fill);
   const changed = ws.filter(w => JSON.stringify(ov[w.id]) !== JSON.stringify(w.overrides || {}));
   for (const w of changed){ const {id, ...rest} = w; await putWorker(id, {...rest, overrides: ov[id]}); }
@@ -1299,6 +1319,91 @@ $('exportPdfBtn').addEventListener('click', () => {
   saveFile(buildPdf($('expScope').value), exportName('pdf'), 'PDF');
 });
 
+// ---------- Puntos de restauración ----------
+// Modo compartido: tabla calendario_respaldos en Supabase. Modo local: copia en este navegador.
+const RP_LOCAL = LSKEY + '-respaldos';
+let rpRows = [], rpMissing = false;
+function rpLocalGet(){ try { return JSON.parse(localStorage.getItem(RP_LOCAL) || '[]'); } catch(_){ return []; } }
+function rpLocalSet(a){ try { localStorage.setItem(RP_LOCAL, JSON.stringify(a.slice(0, 20))); return true; } catch(_){ return false; } }
+function snapshot(){ return JSON.parse(JSON.stringify({colaboradores: state.workers, config: state.config})); }
+async function loadRestorePoints(){
+  if (sb){
+    const { data, error } = await sb.from('calendario_respaldos').select('id,created_at,etiqueta,automatico,data').order('created_at', {ascending: false}).limit(60);
+    rpMissing = !!error; rpRows = error ? [] : data;
+  } else {
+    rpMissing = false; rpRows = rpLocalGet();
+  }
+  renderRestorePoints();
+}
+async function createRestorePoint(label, auto){
+  if (sb){
+    const { error } = await sb.rpc('calendario_crear_respaldo', {p_clave: sbKey, p_etiqueta: label, p_automatico: auto});
+    if (error){
+      if (error.code === '28000'){ handleWriteError({code: 'bad_key'}); return false; }
+      // Función aún no instalada en la base: se avisa pero no se bloquea el cambio
+      if (error.code === 'PGRST202' || error.code === '42883'){ toast('Ojo: los puntos de restauración aún no están activos (falta ejecutar supabase/respaldos.sql). El cambio se hizo sin respaldo.'); return true; }
+      toast('No se pudo crear el punto de restauración, así que no se hizo el cambio. Inténtalo de nuevo.');
+      return false;
+    }
+  } else {
+    const a = rpLocalGet();
+    a.unshift({id: 'l' + Date.now(), created_at: new Date().toISOString(), etiqueta: label, automatico: auto, data: snapshot()});
+    if (!rpLocalSet(a)){ toast('No se pudo guardar el punto de restauración en este navegador, así que no se hizo el cambio.'); return false; }
+  }
+  loadRestorePoints();
+  return true;
+}
+async function restorePoint(id){
+  const row = rpRows.find(r => String(r.id) === String(id)); if (!row) return;
+  if (sb){
+    const { error } = await sb.rpc('calendario_restaurar', {p_clave: sbKey, p_id: row.id});
+    if (error){ error.code === '28000' ? handleWriteError({code: 'bad_key'}) : toast('No se pudo restaurar. Inténtalo de nuevo.'); return; }
+    await sbLoad();
+  } else {
+    await createRestorePoint(`Antes de restaurar «${row.etiqueta}»`, true);
+    state.workers = JSON.parse(JSON.stringify(row.data.colaboradores || {}));
+    if (row.data.config) state.config = {...state.config, ...row.data.config};
+    saveLocal();
+  }
+  state.view = null; render(); loadRestorePoints();
+  toast(`Calendario restaurado a «${row.etiqueta}».`);
+}
+function fmtStamp(iso){
+  const d = new Date(iso);
+  return `${WD[d.getDay()]} ${d.getDate()} ${MES[d.getMonth()]} ${d.getFullYear()} · ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function renderRestorePoints(){
+  $('rp-create').disabled = state.readOnly || rpMissing;
+  $('rp-label').disabled = state.readOnly || rpMissing;
+  if (rpMissing){
+    $('rpList').innerHTML = `<p class="hint">Falta activar los puntos de restauración en la base: ejecuta <b>supabase/respaldos.sql</b> en el SQL Editor de Supabase.</p>`;
+    return;
+  }
+  $('rpList').innerHTML = rpRows.length ? rpRows.map(r => {
+    const n = Object.keys(r.data?.colaboradores || {}).length;
+    return `<div class="rprow"><div style="min-width:0"><div class="rpname">${esc(r.etiqueta)}<span class="tag ${r.automatico ? '' : 'manual'}">${r.automatico ? 'Automático' : 'Manual'}</span></div>
+      <div class="rpmeta">${fmtStamp(r.created_at)} · ${n} colaboradores</div></div>
+      <button class="btn" data-rp="${esc(String(r.id))}" ${state.readOnly ? 'disabled' : ''}>Restaurar</button></div>`;
+  }).join('') : `<p class="hint">Aún no hay puntos de restauración. Crea uno antes de hacer cambios grandes.</p>`;
+}
+$('rpForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (guardRead()) return;
+  const label = $('rp-label').value.trim() || `Punto manual ${fmtStamp(new Date().toISOString())}`;
+  $('rp-create').disabled = true;
+  if (await createRestorePoint(label, false)){ $('rp-label').value = ''; toast('Punto de restauración creado.'); }
+  $('rp-create').disabled = false;
+});
+$('rpList').addEventListener('click', e => {
+  const b = e.target.closest('[data-rp]'); if (!b || guardRead()) return;
+  const row = rpRows.find(r => String(r.id) === b.dataset.rp); if (!row) return;
+  $('rpConfirm').innerHTML = `<div class="confirm"><span>¿Volver el calendario a «${esc(row.etiqueta)}» (${fmtStamp(row.created_at)})? Antes se guardará el estado actual, por si quieres deshacerlo.</span>
+    <span class="spacer"></span><button class="btn primary" id="rpOk">Restaurar</button><button class="btn ghost" id="rpNo">Cancelar</button></div>`;
+  $('rpConfirm').scrollIntoView({block: 'nearest'});
+  $('rpOk').onclick = () => { $('rpConfirm').innerHTML = ''; restorePoint(row.id); };
+  $('rpNo').onclick = () => $('rpConfirm').innerHTML = '';
+});
+
 // ---------- Resaltar a una persona ----------
 // Combobox: lista con todo el equipo; lo que se escribe filtra la lista (sin tildes ni mayúsculas)
 let comboOpen = false, comboQuery = '', comboActive = 0, monthCountsCache = {};
@@ -1405,6 +1510,7 @@ $('importBtn').addEventListener('click', async () => {
   if (!local || state.readOnly) return;
   $('importBtn').disabled = true;
   try {
+    if (!(await createRestorePoint('Antes de copiar datos locales', true))) { $('importBtn').disabled = false; return; }
     for (const [id, w] of Object.entries(local.workers || {})) await sbCall('calendario_guardar_colaborador', {p_id: id, p_data: w});
     if (local.config) await sbCall('calendario_guardar_config', {p_data: {...state.config, ...local.config}});
     await sbLoad(); state.view = null; render();
@@ -1426,7 +1532,9 @@ render();
     sb.channel('calendario')
       .on('postgres_changes', {event: '*', schema: 'public', table: 'calendario_colaboradores'}, sbScheduleReload)
       .on('postgres_changes', {event: '*', schema: 'public', table: 'calendario_config'}, sbScheduleReload)
+      .on('postgres_changes', {event: '*', schema: 'public', table: 'calendario_respaldos'}, () => loadRestorePoints())
       .subscribe();
+    loadRestorePoints();
     // Recupera la clave de esta pestaña si ya se había ingresado
     let saved = ''; try { saved = sessionStorage.getItem(SB_KEYSTORE) || ''; } catch(_){}
     if (saved) unlock(saved, true);
@@ -1440,7 +1548,7 @@ render();
     return;
   }
   try { db = window.claude?.use ? await window.claude.use('db') : null; } catch(e){ db = null; }
-  if (!db){ state.mode = 'local'; loadLocal(); state.view = null; render(); return; }
+  if (!db){ state.mode = 'local'; loadLocal(); state.view = null; render(); loadRestorePoints(); return; }
   state.mode = 'db'; render();
   let firstCfg = true;
   db.collection('workers').onSnapshot(snap => {
