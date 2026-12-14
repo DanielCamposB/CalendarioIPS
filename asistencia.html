@@ -61,6 +61,7 @@ label.inline{flex-direction:row;align-items:center;color:var(--muted)}
 /* Calendario */
 .cal{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
 .dnum{font-size:1.05rem}
+.dnum .om{font-style:normal;font-size:.72rem;font-weight:600;color:var(--accent);margin-left:4px;text-transform:uppercase;letter-spacing:.04em}
 .dow{font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;padding:0 4px}
 .day{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;min-height:118px;display:flex;flex-direction:column;gap:10px;text-align:left;cursor:pointer;color:inherit;font:inherit;min-width:0}
 .day:hover{border-color:var(--accent)}
@@ -505,6 +506,29 @@ function leadersOf(w){
 }
 // Coincide todos los días (sin número) = va automático con su referente
 function strictFollow(w){ return leadersOf(w).length > 0 && !w.followDays; }
+// Mes por semanas (regla ISO): cada semana Lun–Vie pertenece al mes en que cae su jueves.
+// Así la semana del 28-dic al 1-ene es de diciembre y la del 30-nov al 4-dic también.
+function workMonthOf(s){
+  const p = parse(s), d = new Date(p.y, p.m, p.d);
+  d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7));
+  return {y: d.getFullYear(), m: d.getMonth()};
+}
+function workMonthKey(s){ const {y, m} = workMonthOf(s); return `${y}-${pad(m+1)}`; }
+// Todas las fechas Lun–Vie de las semanas que pertenecen al mes (y, m)
+function workMonthDays(y, m){
+  const out = [], d = new Date(y, m, 1);
+  while (d.getDay() !== 4) d.setDate(d.getDate() + 1);   // primer jueves del mes
+  d.setDate(d.getDate() - 3);                            // su lunes
+  for (;;){
+    const th = new Date(d); th.setDate(th.getDate() + 3);
+    if (th.getMonth() !== m) break;
+    for (let i = 0; i < 5; i++){ const x = new Date(d); x.setDate(x.getDate() + i); out.push(ds(x.getFullYear(), x.getMonth(), x.getDate())); }
+    d.setDate(d.getDate() + 7);
+  }
+  return out;
+}
+// Número de día; si la fecha es de otro mes calendario, se agrega el mes ("1 ene")
+function dayLabel(s, m){ const p = parse(s); return p.m === m ? String(p.d) : `${p.d} ${MES[p.m]}`; }
 // Lunes de la semana de una fecha, para contar coincidencias por semana
 function weekKey(s){ const p = parse(s), d = new Date(p.y, p.m, p.d); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return ds(d.getFullYear(), d.getMonth(), d.getDate()); }
 function attendees(s, ws = workerList(), hol = holidays()){
@@ -588,7 +612,7 @@ let toastT;
 function toast(msg){ const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 3200); }
 function initialView(){
   const s = TODAY < cfg().start ? cfg().start : (TODAY > cfg().end ? cfg().end : TODAY);
-  const p = parse(s); return {y: p.y, m: p.m};
+  return workMonthOf(s);
 }
 
 // ---------- Render ----------
@@ -620,12 +644,9 @@ function renderCal(){
   const ws = workerList(), hol = holidays(), seats = cfg().seats;
   const hlSet = highlightSet();
   let html = ['Lun','Mar','Mié','Jue','Vie'].map(d => `<div class="dow">${d}</div>`).join('');
-  const first = new Date(y, m, 1).getDay();
-  let lead = first === 0 || first === 6 ? 0 : first - 1;
-  for (let i = 0; i < lead; i++) html += `<div class="day pad" aria-hidden="true"></div>`;
-  for (let d = 1; d <= dim(y,m); d++){
-    const s = ds(y,m,d), wd = weekday(s);
-    if (wd === 0 || wd === 6) continue;
+  // Semanas completas del mes (las fechas de otro mes calendario se rotulan con su mes)
+  for (const s of workMonthDays(y, m)){
+    const wd = weekday(s), d = parse(s).d;
     const inP = inPeriod(s), isHol = hol.has(s);
     const at = attendees(s, ws, hol);
     const over = at.length > seats;
@@ -638,8 +659,8 @@ function renderCal(){
       if (!x) return `<span class="chip slot-free">${n}<span class="free">libre</span></span>`;
       return `<span class="chip ${x.st === 'auto' ? 'auto' : ''} ${i >= seats ? 'slot-over' : ''} ${hlSet.has(x.w.id) ? 'hl' : ''}" title="${esc(x.w.name)}">${n}<i class="dot" style="background:${colorOf(x.w)};color:${colorOf(x.w)}"></i><span class="cname">${esc(x.w.name)}</span></span>`;
     }).join('');
-    html += `<button class="${cls}" data-day="${s}" ${inP ? '' : 'disabled'} aria-label="${WDL[wd]} ${d} de ${MESL[m]}: ${at.length} de ${seats} puestos">
-      <div class="dtop"><span class="dnum">${d} <small>${WD[wd]}</small></span>
+    html += `<button class="${cls}" data-day="${s}" ${inP ? '' : 'disabled'} aria-label="${WDL[wd]} ${d} de ${MESL[parse(s).m]}: ${at.length} de ${seats} puestos">
+      <div class="dtop"><span class="dnum">${parse(s).m === m ? d : `${d}<em class="om">${MES[parse(s).m]}</em>`} <small>${WD[wd]}</small></span>
       ${isHol ? '<span class="holtag">Feriado</span>' : inP ? `<span class="meter"><span class="seats">${seatsHtml}</span><span class="num">${at.length}/${seats}</span></span>` : ''}</div>
       ${over ? `<span class="overtag">Sobrecupo: ${at.length - seats} sin puesto</span>` : ''}
       <div class="chips">${chips}</div></button>`;
@@ -667,8 +688,7 @@ function renderCal(){
 }
 function monthCounts(y, m, ws = workerList(), hol = holidays()){
   const c = {}; ws.forEach(w => c[w.id] = 0);
-  for (let d = 1; d <= dim(y,m); d++){
-    const s = ds(y,m,d);
+  for (const s of workMonthDays(y, m)){
     if (!isWorkday(s, hol)) continue;
     ws.forEach(w => { if (PRESENT.has(status(w, s))) c[w.id]++; });
   }
@@ -678,9 +698,9 @@ function monthCounts(y, m, ws = workerList(), hol = holidays()){
 // Resumen de quien viene algunas veces al mes: frecuencia y próxima fecha
 function manualMeta(w){
   const dates = Object.entries(w.overrides||{}).filter(([,v]) => v === 'in').map(([k]) => k).sort();
-  const month = TODAY.slice(0, 7);
-  const thisMonth = dates.filter(s => s.startsWith(month));
-  const next = dates.find(s => s > TODAY && !s.startsWith(month));
+  const month = workMonthKey(TODAY);
+  const thisMonth = dates.filter(s => workMonthKey(s) === month);
+  const next = dates.find(s => s > TODAY && workMonthKey(s) !== month);
   const last = [...dates].reverse().find(s => s < TODAY);
   const parts = [`Viene <b>${w.perMonth || 1} ${(w.perMonth || 1) > 1 ? 'veces' : 'vez'} al mes</b> en fechas elegidas`];
   if (thisMonth.length) parts.push(`Este mes: <b>${thisMonth.map(fmtDate).join(', ')}</b>`);
@@ -709,7 +729,7 @@ function renderPeople(){
 }
 
 function monthsInPeriod(){
-  const a = parse(cfg().start), b = parse(cfg().end), out = [];
+  const a = workMonthOf(cfg().start), b = workMonthOf(cfg().end), out = [];
   let y = a.y, m = a.m;
   while (y < b.y || (y === b.y && m <= b.m)){ out.push({y,m}); m++; if (m > 11){ m = 0; y++; } if (out.length > 60) break; }
   return out;
@@ -728,7 +748,7 @@ function renderSummary(){
   });
   h += `</tbody><tfoot><tr><th>Ocupación (puestos usados / disponibles)</th>`;
   months.forEach(({y,m}, i) => {
-    let days = 0; for (let d = 1; d <= dim(y,m); d++) if (isWorkday(ds(y,m,d), hol)) days++;
+    const days = workMonthDays(y, m).filter(s => isWorkday(s, hol)).length;
     const used = Object.values(counts[i]).reduce((a,b) => a+b, 0);
     const cap = days * cfg().seats;
     h += `<td class="num">${cap ? Math.round(used/cap*100) : 0}%</td>`;
@@ -779,14 +799,15 @@ function setDay(id, s, choice){
 // ---------- Autoasignación ----------
 function hash(str){ let h = 2166136261; for (const ch of str){ h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 function planAuto(y, m, fill){
-  const ws = workerList(), hol = holidays(), seats = cfg().seats, prefix = `${y}-${pad(m+1)}-`;
+  // El mes se trabaja por semanas completas (las de su jueves), incluidas fechas del mes vecino
+  const ws = workerList(), hol = holidays(), seats = cfg().seats, monthSet = new Set(workMonthDays(y, m));
   const ov = {}; ws.forEach(w => {
     ov[w.id] = {...(w.overrides || {})};
-    for (const k of Object.keys(ov[w.id])) if (k.startsWith(prefix) && ov[w.id][k] === 'auto') delete ov[w.id][k];
+    for (const k of Object.keys(ov[w.id])) if (monthSet.has(k) && ov[w.id][k] === 'auto') delete ov[w.id][k];
   });
   let added = 0;
   if (fill){
-    const days = []; for (let d = 1; d <= dim(y,m); d++){ const s = ds(y,m,d); if (isWorkday(s, hol)) days.push(s); }
+    const days = [...monthSet].filter(s => isWorkday(s, hol));
     const st = (w, s) => status(w, s, ov[w.id], id => ov[id] || {});
     const goers = s => ws.filter(w => PRESENT.has(st(w, s)));
     const count = {}; ws.forEach(w => count[w.id] = 0);
@@ -891,7 +912,7 @@ function setFormMode(mode){
 function renderInDates(){
   formIn.sort();
   const per = Math.max(1, +$('f-perMonth').value || 1);
-  const byMonth = {}; formIn.forEach(s => { const k = s.slice(0, 7); byMonth[k] = (byMonth[k] || 0) + 1; });
+  const byMonth = {}; formIn.forEach(s => { const k = workMonthKey(s); byMonth[k] = (byMonth[k] || 0) + 1; });
   const summary = Object.entries(byMonth).map(([k, n]) => {
     const [y, mo] = k.split('-').map(Number);
     return `${MES[mo-1]}-${String(y).slice(2)}: <b class="${n > per ? 'low' : ''}">${n}/${per}</b>`;
@@ -1055,18 +1076,14 @@ function styledSheet(rows, cols, merges = []){
   sh['!merges'] = merges;
   return sh;
 }
-function workdaysOf(y, m){
-  const out = [];
-  for (let d = 1; d <= dim(y,m); d++){ const s = ds(y,m,d), wd = weekday(s); if (wd >= 1 && wd <= 5 && inPeriod(s)) out.push(s); }
-  return out;
-}
+function workdaysOf(y, m){ return workMonthDays(y, m).filter(inPeriod); }
 function monthSheet(y, m, ws, hol){
   const days = workdaysOf(y, m), seats = cfg().seats, last = days.length + 1;
   const rows = [
     [{v:`Asistencia presencial IPS · ${MESL[m]} ${y}`, s:XS.title}],
     [{v:`${seats} puestos disponibles · X = asiste a la oficina`, s:XS.sub}],
     [],
-    [{v:'Colaborador', s:XS.headL}, ...days.map(s => ({v:`${WD[weekday(s)]}\n${pad(parse(s).d)}`, s:XS.head})), {v:'Total', s:XS.head}],
+    [{v:'Colaborador', s:XS.headL}, ...days.map(s => ({v:`${WD[weekday(s)]}\n${parse(s).m === m ? pad(parse(s).d) : dayLabel(s, m)}`, s:XS.head})), {v:'Total', s:XS.head}],
   ];
   ws.forEach((w, i) => {
     const band = i % 2 === 1; let tot = 0;
@@ -1133,14 +1150,10 @@ function resumenSheet(months, ws, hol){
   return styledSheet(rows, [24, ...months.map(() => 9), 9], [{s:{r:0,c:0}, e:{r:0,c:lastC}}, {s:{r:1,c:0}, e:{r:1,c:lastC}}]);
 }
 // Semanas (lunes a viernes) de un mes: arreglo de 5 fechas o null
+// Semanas completas (Lun–Vie) del mes, según la regla del jueves
 function weeksOf(y, m){
-  const weeks = []; let wk = null;
-  for (let d = 1; d <= dim(y,m); d++){
-    const s = ds(y,m,d), wd = weekday(s);
-    if (wd === 0 || wd === 6) continue;
-    if (!wk || wd === 1){ wk = [null,null,null,null,null]; weeks.push(wk); }
-    wk[wd - 1] = s;
-  }
+  const days = workMonthDays(y, m), weeks = [];
+  for (let i = 0; i < days.length; i += 5) weeks.push(days.slice(i, i + 5));
   return weeks;
 }
 // Pestaña "Calendario": la misma grilla Lun–Vie de la página, un bloque por mes
@@ -1179,7 +1192,7 @@ function calendarSheet(months, ws, hol){
           body.forEach(r => r.push({v:'', s:outS}, {v:'', s:outS}));
           return;
         }
-        const d = parse(s).d;
+        const d = dayLabel(s, m);
         if (hol.has(s)){
           head.push({v:d, s:{...dayHead, fill:{fgColor:{rgb:XC.holInk}}}}, {v:'Feriado', s:{...dayHeadR, fill:{fgColor:{rgb:XC.holInk}}}});
           body.forEach((r, k) => r.push({v:'', s:{...outS, fill:{fgColor:{rgb:XC.hol}}}}, {v: k === 0 ? 'Feriado' : '', s:{...XS.hol, alignment:{horizontal:'left'}}}));
@@ -1255,7 +1268,7 @@ function buildPdf(scope){
         doc.setFillColor(...(isHol ? HOLINK : over ? WARN : BLUE));
         doc.roundedRect(bx, by, colW, 6, 1.5, 1.5, 'F'); doc.rect(bx, by + 3, colW, 3, 'F');
         doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(9.5);
-        doc.text(String(parse(s).d), bx + 2, by + 4.3);
+        doc.text(dayLabel(s, m), bx + 2, by + 4.3);
         doc.setFont('helvetica','normal'); doc.setFontSize(8);
         doc.text(isHol ? 'Feriado' : `${at.length}/${seats}`, bx + colW - 2, by + 4.3, {align:'right'});
         if (isHol) return;
