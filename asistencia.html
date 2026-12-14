@@ -1,6 +1,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Asistencia Presencial IPS</title>
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -693,7 +694,6 @@ function renderCal(){
   if (!comboOpen) $('hlSel').value = hlSet.size ? state.workers[state.hl].name : '';
   else renderCombo();
   $('hlClear').hidden = !hlSet.size;
-  $('hlInfo').textContent = hlSet.size ? `${counts[state.hl]} día${counts[state.hl] === 1 ? '' : 's'} en ${MESL[m]}` : '';
 }
 function monthCounts(y, m, ws = workerList(), hol = holidays()){
   const c = {}; ws.forEach(w => c[w.id] = 0);
@@ -1447,7 +1447,7 @@ function renderCombo(){
   const items = comboItems();
   comboActive = Math.max(0, Math.min(comboActive, items.length - 1));
   $('hlOpts').innerHTML = items.length ? items.map((w, i) => w.id
-    ? `<li role="option" id="hlo-${w.id}" data-id="${w.id}" class="${i === comboActive ? 'active' : ''}" aria-selected="${w.id === state.hl}"><i class="dot" style="background:${colorOf(w)}"></i><span>${markMatch(w.name)}</span><span class="cnt num">${monthCountsCache[w.id] ?? 0} días</span></li>`
+    ? `<li role="option" id="hlo-${w.id}" data-id="${w.id}" class="${i === comboActive ? 'active' : ''}" aria-selected="${w.id === state.hl}"><i class="dot" style="background:${colorOf(w)}"></i><span>${markMatch(w.name)}</span></li>`
     : `<li role="option" data-id="" class="all ${i === comboActive ? 'active' : ''}" aria-selected="${!state.hl}">Todo el equipo</li>`).join('')
     : `<li class="none">Nadie coincide con “${esc(comboQuery)}”</li>`;
   const act = $('hlOpts').querySelector('li.active');
